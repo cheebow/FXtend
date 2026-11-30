@@ -28,6 +28,36 @@ ctest --test-dir build -C Release --output-on-failure
 
 そのほか: プリセット（`PresetTests`）、Master FX（`TailTests`）、WAV 書き出しとプリセットパッケージ（`ExportTests`）。
 
+### 安全性と互換性のテスト（メンテナンスアップデートで追加）
+
+経緯と結果は [`MAINTENANCE_REPORT.md`](MAINTENANCE_REPORT.md)。
+
+| 守ること | 自動テスト |
+|---|---|
+| ユーザープリセットを、見ていない版のまま上書き・改名・削除しない | `PresetGuardTests`（2つのインスタンス、2つのプロセス、ロックの失敗、Import の同名、プロジェクトから復元した音色） |
+| 書き出しや取り込みが失敗しても、既にあるファイルは1バイトも変わらない | `SafeFileTests`（書き込み・フラッシュ・クローズ・名前付けの各失敗、一時ファイル名の衝突、同じファイルへの並行書き出し、管理サンプルのハッシュ検証） |
+| 壊れた・不完全な状態データは何も変えない。0.1.0 の状態は 0.1.0 と同じ値で復元する | `StateSafetyTests`（`tests/fixtures/v0.1.0/` は実際の 0.1.0 が書いた状態） |
+| カーブの値がビット単位で保存・復元される | `StateSafetyTests` "Curve points are saved so that exactly the same floats come back" |
+| 申告より長いブロックでも確保せず、MIDI 位置・終端・テールが変わらない | `BlockSizeTests`、`RealtimeTests`（`malloc_logger` で直接の malloc / free も数える） |
+| 数値でない入力は値を変えず、ホストに何も通知しない | `NumberInputTests` |
+| 開発用の画像・WAV 出力が既存のファイルを壊さない | `DevelopmentFilesTests` |
+
+| 状態を復元した直後の発音が、復元した音色の音量で始まる | `RestoreLevelTests`（前の音色 × 復元する音色 × マスターの設定 × ブロック長 × 事前の発音の有無 = 588通りが、準備前に復元した場合とビット単位で一致） |
+
+テストは別プロセスとして自分自身を起動することがある（`[.child]`。単独では実行しない）。
+
+### exFAT / FAT32 のディスクでの確認
+
+外付けディスクへの書き出しで使われる経路は、ディスクの形式で変わる（exFAT は「排他的な改名」も「ハードリンク」も使えない）。ディスクイメージを作り、テストの一時フォルダーをその上に置いて実行する。
+
+```sh
+hdiutil create -size 200m -fs ExFAT -volname FXTTEST /tmp/fxtend-exfat.dmg      # "MS-DOS FAT32"、APFS も同様
+hdiutil attach /tmp/fxtend-exfat.dmg -mountpoint /tmp/fxtend-exfat -nobrowse
+mkdir /tmp/fxtend-exfat/tmp
+FXTEND_TEST_TEMP_DIR=/tmp/fxtend-exfat/tmp ./build/Release/FXtendTests "[safefile],[presetguard],[devfiles],[samplefile],[export]"
+hdiutil detach /tmp/fxtend-exfat
+```
+
 AU の形式検証:
 
 ```sh
@@ -42,7 +72,15 @@ FXTEND_RENDER_DIR=/path/to/folder ./build/Release/FXtendTests "[.render]"
 
 # エディタ画面を PNG に書き出す
 FXTEND_RENDER_DIR=/path/to/folder ./build/Release/FXtendTests "[.snapshot]"
+
+# 変更の前後で比べるための基準一式（パラメーター定義、全ファクトリープリセットの音、
+# 終端位置、状態・プリセット・書き出しの結果）をテキストで書き出す
+FXTEND_RENDER_DIR=/path/to/empty/folder ./build/Release/FXtendTests "[.baseline]"
 ```
+
+これらの出力は、既にあるファイルを置き換えない（同名のファイルがあれば、何も書かずに失敗する）。
+`[.render]`、`[.presets]`、`[.snapshot]` は、前回の出力を置き換えるときだけ `FXTEND_RENDER_OVERWRITE=1` を付ける。
+`[.baseline]` には毎回、空のフォルダーを渡す。
 
 ## 実機確認（手動）
 
