@@ -123,6 +123,14 @@ public:
         of the whole block. */
     void process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const TransportState& transport);
 
+    /** Audio thread, before process(): the sound just set was restored as a
+        whole (a project, a host preset). If nothing is sounding when the block
+        begins, the master section's levels start on the new sound's settings,
+        exactly as if the engine had been prepared with it. If something is
+        sounding - a body or a tail - nothing is done and the levels glide as
+        they always do. Either way the request ends with this block. */
+    void primeMasterIfIdle() noexcept               { primeMasterRequested = true; }
+
     /** Thread-safe: plays the current FX at the start of the next block. */
     void triggerPreview (float velocity = 100.0f / 127.0f) noexcept;
 
@@ -169,6 +177,7 @@ private:
     SampleSources sampleSources;
     MasterFx masterFx;
     bool outputActive = false;
+    bool primeMasterRequested = false;      // audio thread only
     double quietSeconds = 0.0;
 
     juce::AudioBuffer<float> mixBuffer;     // left, right, body gate; sized by prepare() and never again

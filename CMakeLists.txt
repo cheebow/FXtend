@@ -142,6 +142,7 @@ if(FXTEND_BUILD_TESTS)
         tests/BlockSizeTests.cpp
         tests/NumberInputTests.cpp
         tests/DevelopmentFilesTests.cpp
+        tests/RestoreLevelTests.cpp
         tests/BaselineDumpTests.cpp)
 
     target_include_directories(FXtendTests PRIVATE

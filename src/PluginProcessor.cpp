@@ -442,6 +442,13 @@ void FXtendAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         }
     }
 
+    // A restored state asks for the master section's levels to start on its
+    // settings. Taken before the parameters are read: the request is made
+    // after the last of them is in place, so if it is seen here, what is read
+    // below is the restored sound, all of it. (Not while a preset is being
+    // auditioned: this block does not play the restored sound.)
+    const bool primeMaster = ! auditionActive && masterPrimeAfterRestore.exchange (false, std::memory_order_acquire);
+
     reader.read (audioPatch, audioSettings);
     copyCurves (audioCurves, audioPatch);
 
@@ -493,6 +500,9 @@ void FXtendAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     engine.setSettings (audioSettings);
     engine.setPatch (auditionActive ? auditionPatch : audioPatch);
+
+    if (primeMaster && ! auditionActive)
+        engine.primeMasterIfIdle();
 
     {
         // Held for the whole block so the sample audio cannot be released
@@ -743,6 +753,10 @@ void FXtendAudioProcessor::applyPreset (const PresetData& preset, const juce::St
     // begin with the old samples under the new settings.
     const bool playAgain = stopForNewSound();
 
+    // This sound is not the restored state any more: what was asked for it
+    // (see setStateInformation) no longer applies. Presets change as they always have.
+    masterPrimeAfterRestore.store (false, std::memory_order_release);
+
     setCurrentPatch (preset.patch);
     restoreSamples (preset.sampleRefs);
     hasUndoPatch = false;
@@ -913,6 +927,7 @@ void FXtendAudioProcessor::selectFxType (FxType type)
     patch.masterGainDb = previous.patch.masterGainDb;
 
     const bool playAgain = stopForNewSound();
+    masterPrimeAfterRestore.store (false, std::memory_order_release);      // as in applyPreset
 
     setCurrentPatch (patch);
     restoreSamples ({});                        // another kind of FX wants other samples
@@ -1469,6 +1484,12 @@ void FXtendAudioProcessor::setStateInformation (const void* data, int sizeInByte
     // preset folder may be a different, newer one: it was not loaded here.
     setLoadedRevision ({});
     setCurrentPresetName (decoded.presetName);
+
+    // Last, when everything is in place: the first note of the restored sound
+    // should not start at the levels of whatever was loaded before. The audio
+    // thread acts on this at the start of its next block, and only from
+    // silence; a newer restore simply asks again.
+    masterPrimeAfterRestore.store (true, std::memory_order_release);
 
     if (! decoded.repaired.isEmpty())
         rejectState ("The saved state had no usable value for " + decoded.repaired.joinIntoString (", ")

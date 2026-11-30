@@ -726,6 +726,97 @@ TEST_CASE ("States restored and saved from several threads are always one whole 
 
 }
 
+TEST_CASE ("A state restored from a host thread plays right at once, without the message thread", "[statesafety][render]")
+{
+    // Nothing here runs a message loop: this is the "message thread", and it
+    // only waits. Hosts restore a project and start a bounce in just this way.
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    const auto sampleFile = storage.root.getChildFile ("source/tone.wav");
+    writeSineFile (sampleFile, 1.0, 440.0);
+
+    for (const char* presetName : { "Riser 01 Classic Noise", "Impact 09 Cinematic", "Sub Drop 04 808 Dive", "Whoosh 02 Wide Resonant" })
+    {
+        for (const bool withSamples : { false, true })
+        {
+            juce::MemoryBlock state;
+
+            {
+                FXtendAudioProcessor source (storage.root);
+                REQUIRE (source.loadPreset (source.getPresetManager().indexOf (presetName)).wasOk());
+
+                if (withSamples)
+                {
+                    Patch patch = source.getCurrentPatch();
+                    patch.synth[0].ampPoints = { 0.2f, 0.9f, 0.1f, 0.7f };
+                    patch.samples[0].enabled = 1.0f;
+                    patch.samples[0].mode = (float) (int) SampleMode::resample;
+                    patch.samples[2].enabled = 1.0f;
+                    patch.samples[2].mode = (float) (int) SampleMode::oneShot;
+                    source.setCurrentPatch (patch);
+                    REQUIRE (source.loadSample (0, sampleFile).wasOk());
+                    REQUIRE (source.loadSample (2, sampleFile).wasOk());
+                }
+
+                source.getStateInformation (state);
+            }
+
+            for (const int blockSize : { 64, 512 })
+            {
+                INFO (presetName << (withSamples ? " with samples" : "") << ", block " << blockSize);
+                const int numBlocks = 48000 / blockSize;
+
+                // Every instance has the same other sound loaded and is prepared with it.
+                const auto prepared = [&] (FXtendAudioProcessor& processor)
+                {
+                    REQUIRE (processor.loadPreset (processor.getPresetManager().indexOf ("Long Clap 01 Classic")).wasOk());
+                    processor.setPlayConfigDetails (0, 2, 48000.0, blockSize);
+                    processor.prepareToPlay (48000.0, blockSize);
+                };
+
+                // The case: the state arrives on a thread of the host's, and
+                // the audio starts straight away.
+                FXtendAudioProcessor fromHostThread (storage.root);
+                prepared (fromHostThread);
+                std::thread host ([&] { fromHostThread.setStateInformation (state.getData(), (int) state.getSize()); });
+                host.join();
+                FakePlayHead hostHead;
+                const auto actual = playOn (fromHostThread, hostHead, blockSize, numBlocks);
+
+                // The same, restored on this thread.
+                FXtendAudioProcessor fromThisThread (storage.root);
+                prepared (fromThisThread);
+                fromThisThread.setStateInformation (state.getData(), (int) state.getSize());
+                FakePlayHead thisHead;
+                const auto expected = playOn (fromThisThread, thisHead, blockSize, numBlocks);
+
+                // Parameters, curves and samples are all in place, and the
+                // very first block is the restored sound: bit for bit what the
+                // other route gives.
+                REQUIRE (describeSound (fromHostThread) == describeSound (fromThisThread));
+                REQUIRE (*std::max_element (expected.begin(), expected.end()) > 0.01f);
+                REQUIRE (actual == expected);
+
+                for (int slot : { 0, 2 })
+                    REQUIRE (fromHostThread.getSampleInfo (slot).loaded == withSamples);
+
+                // And it is what a state that was there before the host
+                // prepared plays: the same voices, and (tests/RestoreLevelTests.cpp)
+                // the master section starting at the restored sound's levels.
+                FXtendAudioProcessor early (storage.root);
+                REQUIRE (early.loadPreset (early.getPresetManager().indexOf ("Long Clap 01 Classic")).wasOk());
+                early.setStateInformation (state.getData(), (int) state.getSize());
+                early.setPlayConfigDetails (0, 2, 48000.0, blockSize);
+                early.prepareToPlay (48000.0, blockSize);
+                FakePlayHead earlyHead;
+
+                REQUIRE (describeSound (early) == describeSound (fromHostThread));
+                REQUIRE (actual == playOn (early, earlyHead, blockSize, numBlocks));
+            }
+        }
+    }
+}
+
 TEST_CASE ("A project in which an old version saved a parameter as \"nan\" still opens", "[statesafety][compatibility]")
 {
     // R-3. Up to 0.1.3, "nan" typed into a value box made the parameter NaN,

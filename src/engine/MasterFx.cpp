@@ -67,10 +67,15 @@ void MasterFx::prepare (double newSampleRate, int maxBlockSize, const MasterPara
     reverb.setSampleRate (sampleRate);      // also snaps the reverb's internal smoothing to the values just set
     tiltCoefficient = (float) (1.0 - std::exp (-6.283185307179586 * tiltPivotHz / sampleRate));
     limiterRelease = (float) std::exp (-1.0 / (0.08 * sampleRate));
-    outputGainPrimed = false;
-    boostGain = initialParams.limiter >= 0.5f ? juce::Decibels::decibelsToGain (std::clamp (initialParams.limiterBoostDb, 0.0f, 18.0f)) : 1.0f;
+    primeLevels (initialParams);
 
     reset();
+}
+
+void MasterFx::primeLevels (const MasterParams& params) noexcept
+{
+    outputGainPrimed = false;       // the next block starts on its gain instead of gliding to it
+    boostGain = params.limiter >= 0.5f ? juce::Decibels::decibelsToGain (std::clamp (params.limiterBoostDb, 0.0f, 18.0f)) : 1.0f;
 }
 
 void MasterFx::reset() noexcept

@@ -25,6 +25,13 @@ public:
     /** Clears all delay lines, reverb tails and filter states. */
     void reset() noexcept;
 
+    /** Puts the two levels that otherwise glide - the limiter's boost and the
+        output gain - straight on the given settings, as prepare() does. For a
+        sound that was put in place as a whole while nothing was sounding (a
+        restored project), so that its first note does not start at the
+        previous sound's levels. The reverb is not touched. Allocates nothing. */
+    void primeLevels (const MasterParams& params) noexcept;
+
     /** Processes left/right in place.
         bodyGate: per-sample 0..1, 1 while a body is sounding and falling to 0 at its end.
         gateWet:  true in Strict mode (applies the gate to the output). */

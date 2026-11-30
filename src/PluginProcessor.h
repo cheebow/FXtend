@@ -313,6 +313,10 @@ private:
     // that one save - as it always could.
     juce::CriticalSection stateLock;
 
+    // Set when a state has been restored; taken by the audio thread at the
+    // start of its next block (see FxEngine::primeMasterIfIdle). Loading
+    // another sound in between withdraws it.
+    std::atomic<bool> masterPrimeAfterRestore { false };
     void rejectState (const juce::String& reason);
     fxtend::Patch undoPatch;
     std::atomic<bool> hasUndoPatch { false };

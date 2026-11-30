@@ -461,6 +461,60 @@ TEST_CASE ("The plugin's audio callback never allocates or frees memory in block
     REQUIRE (allocations == 0);
 }
 
+TEST_CASE ("Setting the master levels after a restored state costs the audio thread no memory", "[realtime][restorelevels][plugin]")
+{
+    // R-6: the restore itself runs on another thread and may allocate; the
+    // block that acts on it must not.
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    juce::MemoryBlock stateA, stateB;
+
+    {
+        FXtendAudioProcessor source (storage.root);
+        REQUIRE (source.loadPreset (source.getPresetManager().indexOf ("Impact 09 Cinematic")).wasOk());
+        source.getStateInformation (stateA);
+        REQUIRE (source.loadPreset (source.getPresetManager().indexOf ("Sub Drop 04 808 Dive")).wasOk());
+        setParameter (source, ParamIDs::masterGain, 6.0f);
+        source.getStateInformation (stateB);
+    }
+
+    FXtendAudioProcessor processor (storage.root);
+    processor.setPlayConfigDetails (0, 2, 48000.0, 256);
+    processor.prepareToPlay (48000.0, 256);
+
+    juce::AudioBuffer<float> buffer (2, 256);
+    juce::MidiBuffer midi;
+    midi.ensureSize (256);
+    int allocations = 0;
+    float peak = 0.0f;
+
+    for (int block = 0; block < 1200; ++block)
+    {
+        midi.clear();
+
+        // Restored into silence, into a sounding body, and twice in a row.
+        if (block % 300 == 0 || block % 300 == 150 || block % 300 == 151)
+        {
+            const auto& state = (block / 150) % 2 == 0 ? stateA : stateB;
+            processor.setStateInformation (state.getData(), (int) state.getSize());
+        }
+
+        if (block % 300 == 2 || block % 300 == 140)
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+
+        {
+            const AllocationWatch watch;
+            processor.processBlock (buffer, midi);
+            allocations += AllocationWatch::count();
+        }
+
+        peak = std::max (peak, buffer.getMagnitude (0, 256));
+    }
+
+    REQUIRE (peak > 0.01f);
+    REQUIRE (allocations == 0);
+}
+
 TEST_CASE ("Eight overlapping voices of a heavy patch leave plenty of CPU headroom", "[realtime][performance]")
 {
     const auto sample = makeSineSample (2.0, 220.0);

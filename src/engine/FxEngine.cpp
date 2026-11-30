@@ -197,6 +197,7 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
     {
         buffer.clear();         // never prepared: nothing to render with
         sampleSources = {};
+        primeMasterRequested = false;
         return;
     }
 
@@ -256,6 +257,16 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
     float* bodyGate = mixBuffer.getWritePointer (2);
 
     effectivePatch = applyMacros (patch);
+
+    if (primeMasterRequested)
+    {
+        // Only from silence. (outputActive still says how the last block
+        // ended: a note starting in this block has not switched it on yet.)
+        if (! outputActive)
+            masterFx.primeLevels (effectivePatch.master);
+
+        primeMasterRequested = false;
+    }
 
     bool voicesSounding = false;
 
