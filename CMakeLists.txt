@@ -44,6 +44,8 @@ endif()
 # test runner so the same code is exercised in both.
 # ---------------------------------------------------------------------------
 set(FXTEND_ENGINE_SOURCES
+    src/NumberText.cpp
+    src/SafeFile.cpp
     src/engine/TransportClock.cpp
     src/engine/FxVoice.cpp
     src/engine/SynthLayer.cpp
@@ -133,14 +135,22 @@ if(FXTEND_BUILD_TESTS)
         tests/ExportTests.cpp
         tests/AudioRegressionTests.cpp
         tests/RealtimeTests.cpp
-        tests/PluginTests.cpp)
+        tests/PluginTests.cpp
+        tests/SafeFileTests.cpp
+        tests/PresetGuardTests.cpp
+        tests/StateSafetyTests.cpp
+        tests/BlockSizeTests.cpp
+        tests/NumberInputTests.cpp
+        tests/DevelopmentFilesTests.cpp
+        tests/BaselineDumpTests.cpp)
 
     target_include_directories(FXtendTests PRIVATE
         src
         $<TARGET_PROPERTY:FXtend,INCLUDE_DIRECTORIES>)
 
     target_compile_definitions(FXtendTests PRIVATE
-        $<TARGET_PROPERTY:FXtend,COMPILE_DEFINITIONS>)
+        $<TARGET_PROPERTY:FXtend,COMPILE_DEFINITIONS>
+        FXTEND_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 
     target_link_libraries(FXtendTests PRIVATE
         FXtend

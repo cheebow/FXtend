@@ -1,0 +1,127 @@
+// Run in a copy of the v0.1.0 source only: writes plugin states exactly as
+// that version saves them, and what that version makes of them when it
+// restores them, as fixtures for later versions' tests.
+#include "PluginTestSupport.h"
+#include "engine/FxTemplates.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstdlib>
+#include <cstring>
+
+using namespace fxtend;
+using namespace fxtest;
+
+namespace
+{
+    juce::String exact (float value)
+    {
+        juce::uint32 bits = 0;
+        std::memcpy (&bits, &value, sizeof (bits));
+        return juce::String::toHexString ((juce::int64) bits).paddedLeft ('0', 8);
+    }
+
+    juce::String describeSound (FXtendAudioProcessor& processor)
+    {
+        juce::String text;
+        text << "preset name: " << processor.getCurrentPresetName() << "\n";
+
+        for (auto* parameter : processor.getParameters().processor.getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+                text << ranged->paramID << " = " << exact (ranged->getValue()) << " " << ranged->getCurrentValueAsText() << "\n";
+
+        const auto patch = processor.getCurrentPatch();
+
+        for (size_t layer = 0; layer < patch.synth.size(); ++layer)
+        {
+            const CurvePoints* curves[] = { &patch.synth[layer].ampPoints, &patch.synth[layer].pitchPoints, &patch.synth[layer].cutoffPoints };
+
+            for (int curve = 0; curve < 3; ++curve)
+            {
+                text << "curve " << (int) layer << "/" << curve << ":";
+
+                for (float point : *curves[curve])
+                    text << " " << exact (point);
+
+                text << "\n";
+            }
+        }
+
+        for (int slot = 0; slot < numSampleLayers; ++slot)
+        {
+            const auto info = processor.getSampleInfo (slot);
+            text << "sample " << slot << ": id=" << info.ref.id << " file=" << info.ref.fileName << " name=" << info.ref.name
+                 << " loaded=" << (int) info.loaded << " missing=" << (int) info.missing << "\n";
+        }
+
+        return text;
+    }
+}
+
+TEST_CASE ("Write state fixtures", "[.fixtures]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const char* directory = std::getenv ("FXTEND_RENDER_DIR");
+    REQUIRE (directory != nullptr);
+    const juce::File folder (directory);
+    REQUIRE (folder.createDirectory().wasOk());
+
+    TempStorage storage;
+    const auto tone = storage.root.getChildFile ("source/tone.wav");
+    writeSineFile (tone, 3.0, 440.0);
+    int number = 0;
+
+    const auto save = [&] (FXtendAudioProcessor& processor)
+    {
+        juce::MemoryBlock state;
+        processor.getStateInformation (state);
+
+        // Where the sample came from on the computer that made the fixture is
+        // nobody's business: replaced by a path that exists nowhere.
+        auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        REQUIRE (xml != nullptr);
+
+        if (auto* extra = xml->getChildByName ("Extra"))
+            for (auto* sample : extra->getChildWithTagNameIterator ("Sample"))
+                sample->setAttribute ("originalPath", "/Volumes/Old Disk/Samples/tone.wav");
+
+        state.reset();
+        juce::AudioProcessor::copyXmlToBinary (*xml, state);
+
+        const auto name = "state-" + juce::String (number++);
+        REQUIRE (folder.getChildFile (name + ".bin").replaceWithData (state.getData(), state.getSize()));
+        REQUIRE (folder.getChildFile (name + ".xml").replaceWithText (xml->toString(), false, false, "\n"));
+
+        FXtendAudioProcessor restored (storage.root);
+        restored.setStateInformation (state.getData(), (int) state.getSize());
+        REQUIRE (folder.getChildFile (name + ".txt").replaceWithText (describeSound (restored), false, false, "\n"));
+    };
+
+    FXtendAudioProcessor processor (storage.root);
+    save (processor);
+
+    for (const char* name : { "Whoosh 02 Wide Resonant", "Impact 09 Cinematic", "Sub Drop 04 808 Dive" })
+    {
+        REQUIRE (processor.loadPreset (processor.getPresetManager().indexOf (name)).wasOk());
+        save (processor);
+    }
+
+    Patch patch = makeTemplate (FxType::riser);
+    patch.synth[0].ampPoints = { 0.0f, 0.123456789f, 0.5f, 1.0f };
+    patch.synth[1].pitchPoints = { 1.0f, 0.75f, 0.3333333f, 0.0f };
+    patch.synth[2].cutoffPoints = { 0.1f, 0.9f, 0.2f, 0.8f };
+    patch.macros = { 0.11f, 0.22f, 0.33f, 0.44f };
+    patch.tailMode = TailMode::natural;
+
+    for (size_t slot = 0; slot < patch.samples.size(); ++slot)
+    {
+        patch.samples[slot].enabled = 1.0f;
+        patch.samples[slot].mode = (float) slot;
+    }
+
+    processor.setCurrentPatch (patch);
+    setParameter (processor, ParamIDs::lengthValue, 2.0f);
+    REQUIRE (processor.loadSample (0, tone).wasOk());
+    REQUIRE (processor.loadSample (2, tone).wasOk());
+    save (processor);
+}

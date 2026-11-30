@@ -115,7 +115,12 @@ public:
     void setSampleSources (const SampleSources& sources) noexcept { sampleSources = sources; }
 
     /** Renders one block. The buffer is overwritten. Note Offs are ignored,
-        except for notes played while the host is stopped in Gate mode. */
+        except for notes played while the host is stopped in Gate mode.
+
+        A block longer than prepare() was told to expect is rendered in pieces
+        through the same working memory, so no memory is ever allocated here.
+        MIDI positions, the musical timeline and the end of the body are those
+        of the whole block. */
     void process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const TransportState& transport);
 
     /** Thread-safe: plays the current FX at the start of the next block. */
@@ -144,7 +149,7 @@ private:
     void killAllVoices() noexcept;
     void silenceNow() noexcept;
     void publishStatus (const BlockTiming& timing, int activeVoices, float peakLeft, float peakRight) noexcept;
-    void writeOutput (juce::AudioBuffer<float>& buffer, const float* left, const float* right) const noexcept;
+    static void writeOutput (juce::AudioBuffer<float>& buffer, int start, int numSamples, const float* left, const float* right) noexcept;
 
     // Enough slots for the audible voices plus ones that are still fading out.
     static constexpr int numVoices = maxOverlapVoices * 2;
@@ -166,7 +171,7 @@ private:
     bool outputActive = false;
     double quietSeconds = 0.0;
 
-    juce::AudioBuffer<float> mixBuffer;     // left, right, body gate
+    juce::AudioBuffer<float> mixBuffer;     // left, right, body gate; sized by prepare() and never again
     double sampleRate = 44100.0;
     std::uint32_t seedCounter = 0x9e3779b9u;
     FxVoice* newestVoice = nullptr;

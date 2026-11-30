@@ -8,13 +8,29 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <iterator>
 #include <new>
+#include <vector>
 
 // ---------------------------------------------------------------------------
-// Counts heap allocations made by the current thread while `watching` is set.
-// Replacing operator new for the whole test program is the simplest way to
-// catch an allocation anywhere below the audio callback.
+// Counts what the current thread does to the heap while `watching` is set.
+//
+// Two nets, because either alone has a hole:
+//  - operator new is replaced for the whole test program. That works under the
+//    sanitizers too, but does not see malloc called directly (juce::MidiMessage
+//    does that for long messages, juce::HeapBlock and realloc do it everywhere).
+//  - macOS calls `malloc_logger` for every malloc, calloc, realloc and free of
+//    the default allocator, whoever makes the call. That sees everything, frees
+//    included - except under AddressSanitizer / ThreadSanitizer, which have an
+//    allocator of their own and never call it. The first test below finds out
+//    which is the case and says so, instead of passing blindly.
+//
+// Not seen by either: locks, system calls, memory mapped directly.
 // ---------------------------------------------------------------------------
+#if JUCE_MAC
+extern "C" void (*malloc_logger) (uint32_t type, uintptr_t arg1, uintptr_t arg2, uintptr_t arg3, uintptr_t result, uint32_t numHotFramesToSkip);
+#endif
+
 namespace
 {
     thread_local bool watching = false;
@@ -44,12 +60,54 @@ namespace
         return memory;
     }
 
+   #if JUCE_MAC
+    void countHeapEvent (uint32_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32_t)
+    {
+        if (watching)
+            ++watchedAllocations;
+    }
+   #endif
+
+    /** While one of these is alive, everything this thread does to the heap is counted. */
     struct AllocationWatch
     {
-        AllocationWatch()  { watchedAllocations = 0; watching = true; }
-        ~AllocationWatch() { watching = false; }
+        AllocationWatch()
+        {
+            watching = false;       // touch the thread-local before the hook can run
+            watchedAllocations = 0;
+
+           #if JUCE_MAC
+            previous = malloc_logger;
+            malloc_logger = countHeapEvent;
+           #endif
+
+            watching = true;
+        }
+
+        ~AllocationWatch()
+        {
+            watching = false;
+
+           #if JUCE_MAC
+            malloc_logger = previous;
+           #endif
+        }
+
         static int count() { return watchedAllocations.load(); }
+
+       #if JUCE_MAC
+        void (*previous) (uint32_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32_t) = nullptr;
+       #endif
     };
+
+    /** Whether a malloc and a free made directly, behind operator new's back, are seen here. */
+    bool seesDirectHeapCalls()
+    {
+        const AllocationWatch watch;
+        void* volatile direct = std::malloc (64);
+        std::free (direct);
+        return AllocationWatch::count() >= 2;
+    }
 }
 
 void* operator new (std::size_t size)                                   { return allocate (size); }
@@ -108,6 +166,46 @@ TEST_CASE ("The allocation watch used by these tests does notice allocations", "
     {
         const AllocationWatch watch;
         buffer[0] = 1.0f;           // no allocation here
+    }
+
+    REQUIRE (AllocationWatch::count() == 0);
+}
+
+TEST_CASE ("The allocation watch also notices malloc and free called directly", "[realtime]")
+{
+    if (! seesDirectHeapCalls())
+    {
+        // Under AddressSanitizer / ThreadSanitizer. The tests below still
+        // count operator new; direct calls are checked in the normal build.
+        WARN ("malloc_logger is not called in this build: direct malloc / free are NOT being checked here");
+        return;
+    }
+
+    {
+        const AllocationWatch watch;
+        void* volatile memory = std::calloc (4, 16);
+        memory = std::realloc (memory, 4096);
+        std::free (memory);
+    }
+
+    REQUIRE (AllocationWatch::count() >= 3);
+
+    {
+        // What a long MIDI message costs when it is turned into a juce::MidiMessage.
+        const juce::uint8 dump[512] = {};
+        volatile int size = 0;
+        const AllocationWatch watch;
+        const auto message = juce::MidiMessage::createSysExMessage (dump, (int) sizeof (dump));
+        size = message.getRawDataSize() + (int) message.getRawData()[1];
+        juce::ignoreUnused (size);
+    }
+
+    REQUIRE (AllocationWatch::count() >= 2);        // the malloc and the free
+
+    {
+        const AllocationWatch watch;
+        volatile float value = 1.0f;
+        value = value + 1.0f;
     }
 
     REQUIRE (AllocationWatch::count() == 0);
@@ -225,6 +323,141 @@ TEST_CASE ("The plugin's audio callback never allocates memory", "[realtime][plu
 
     processor.setPlayHead (nullptr);
     REQUIRE (processor.waitForStretches (60000));
+    REQUIRE (allocations == 0);
+}
+
+TEST_CASE ("The engine never allocates or frees memory in blocks longer than announced, or with long MIDI messages", "[realtime][blocksize]")
+{
+    // LEGACY-003. The host announced 64 samples; it sends up to 8192.
+    const auto sample = makeSineSample (2.0, 220.0);
+    const auto stretched = makeSineSample (1.875, 220.0);
+
+    FxEngine engine;
+    EngineSettings settings;
+    settings.lengthValue = 1.0;
+    settings.retrigger = RetriggerMode::overlap;
+    engine.setSettings (settings);
+    engine.setPatch (heavyPatch());
+    engine.prepare (48000.0, 64);
+
+    // Everything the test itself needs is made before the watch starts.
+    constexpr int largestBlock = 8192;
+    juce::AudioBuffer<float> storage (2, largestBlock);
+
+    // A SysEx dump far longer than any note message, before, between and after notes.
+    std::vector<juce::uint8> dump (6000, 0x11);
+    dump.front() = 0xf0;
+    dump.back() = 0xf7;
+
+    juce::MidiBuffer midi, noMidi;
+    midi.ensureSize (65536);
+    midi.addEvent (dump.data(), (int) dump.size(), 0);
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 17);
+    midi.addEvent (dump.data(), (int) dump.size(), 18);
+    midi.addEvent (juce::MidiMessage::noteOff (1, 60), 40);
+    midi.addEvent (juce::MidiMessage::noteOn (2, 64, (juce::uint8) 90), 3000);       // beyond the announced length
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 5000);
+    midi.addEvent (dump.data(), (int) dump.size(), 8000);
+
+    SampleSources sources;
+
+    for (auto& source : sources)
+        source = { sample.get(), stretched.get() };
+
+    TransportState transport;
+    transport.hasPpq = transport.hasBpm = transport.hasTimeSig = true;
+    transport.bpm = 128.0;
+
+    const int blockSizes[] = { 8192, 64, 1, 4096, 65, 3, 1000, 16, 8192, 2, 513, 128 };
+    int allocations = 0;
+    float peak = 0.0f;
+
+    for (int block = 0; block < 600; ++block)
+    {
+        const int numSamples = blockSizes[block % (int) std::size (blockSizes)];
+        transport.isPlaying = block < 400 || block > 420;       // the host stops and starts
+        transport.ppq += numSamples * transport.bpm / (60.0 * 48000.0);
+        juce::AudioBuffer<float> buffer (storage.getArrayOfWritePointers(), 2, numSamples);      // no allocation: refers to `storage`
+
+        {
+            const AllocationWatch watch;
+            engine.setSampleSources (block % 7 != 6 ? sources : SampleSources {});
+            engine.process (buffer, block % 5 == 0 ? midi : noMidi, transport);
+            allocations += AllocationWatch::count();
+        }
+
+        peak = std::max (peak, buffer.getMagnitude (0, numSamples));
+    }
+
+    REQUIRE (peak > 0.01f);         // it was really playing
+    REQUIRE (allocations == 0);
+}
+
+TEST_CASE ("The plugin's audio callback never allocates or frees memory in blocks longer than announced", "[realtime][blocksize][plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    FakePlayHead playHead;
+
+    const auto file = storage.root.getChildFile ("layer.wav");
+    writeSineFile (file, 2.0, 220.0);
+    REQUIRE (processor.loadPreset (processor.getPresetManager().indexOf ("Impact 09 Cinematic")).wasOk());
+    REQUIRE (processor.loadSample (0, file).wasOk());
+    REQUIRE (processor.loadSample (1, file).wasOk());
+
+    // Let the background stretch renders finish first: they hand their audio
+    // over under a lock the audio thread only tries, never waits for.
+    processor.updateStretchRequests();
+    REQUIRE (processor.waitForStretches (60000));
+
+    processor.setPlayHead (&playHead);
+    processor.setPlayConfigDetails (0, 2, 48000.0, 32);
+    processor.prepareToPlay (48000.0, 32);                  // announced: 32 samples
+
+    constexpr int largestBlock = 4096;
+    juce::AudioBuffer<float> audio (2, largestBlock);
+
+    std::vector<juce::uint8> dump (3000, 0x22);
+    dump.front() = 0xf0;
+    dump.back() = 0xf7;
+
+    juce::MidiBuffer midi;
+    midi.ensureSize (65536);
+
+    const int blockSizes[] = { 4096, 32, 1, 2048, 33, 480, 4096, 7 };
+    int allocations = 0;
+    float peak = 0.0f;
+
+    for (int block = 0; block < 400; ++block)
+    {
+        const int numSamples = blockSizes[block % (int) std::size (blockSizes)];
+        juce::AudioBuffer<float> buffer (audio.getArrayOfWritePointers(), 2, numSamples);
+
+        midi.clear();
+
+        if (block % 16 == 0)
+        {
+            midi.addEvent (dump.data(), (int) dump.size(), 0);
+            midi.addEvent (juce::MidiMessage::noteOn (1, 48 + block % 12, (juce::uint8) 110), numSamples - 1);
+            midi.addEvent (dump.data(), (int) dump.size(), numSamples - 1);
+        }
+
+        if (block % 61 == 0)
+            setParameter (processor, ParamIDs::macro (block % numMacros), (float) (block % 10) / 10.0f);
+
+        {
+            const AllocationWatch watch;
+            processor.processBlock (buffer, midi);
+            allocations += AllocationWatch::count();
+        }
+
+        peak = std::max (peak, buffer.getMagnitude (0, numSamples));
+        playHead.ppq += numSamples * playHead.bpm / (60.0 * 48000.0);
+    }
+
+    processor.setPlayHead (nullptr);
+    REQUIRE (peak > 0.01f);
     REQUIRE (allocations == 0);
 }
 

@@ -8,6 +8,7 @@
 
 #include <array>
 #include <atomic>
+#include <optional>
 #include <vector>
 
 /** Host parameter ids. These are saved in DAW projects and automation:
@@ -30,6 +31,19 @@ namespace ParamIDs
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+/** The value typed for a parameter, in the parameter's own units and inside
+    its range: a number, optionally followed by the parameter's unit ("-6",
+    "-6 dB"). Nothing if the text is anything else - "abc", "12abc", "1,5",
+    "nan", an empty box. */
+std::optional<float> parseParameterText (const juce::RangedAudioParameter& parameter, const juce::String& text);
+
+/** For a slider attached to a parameter: text typed into its value box that
+    is not a value leaves the slider where it is - no change, no automation
+    gesture, nothing reported to the host - and the box shows the value again.
+    Call after the attachment has been made. */
+void useCheckedTextEntry (juce::Slider& slider, juce::RangedAudioParameter& parameter);
+void useCheckedTextEntry (juce::Slider& slider, juce::AudioProcessorValueTreeState& state, const juce::String& parameterId);
 
 /** Reads the current parameter values into engine structs without locking;
     safe on the audio thread. */

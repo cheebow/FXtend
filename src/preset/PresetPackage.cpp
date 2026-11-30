@@ -1,4 +1,5 @@
 #include "PresetPackage.h"
+#include "../engine/WavExport.h"
 
 namespace fxtend::PresetPackage
 {
@@ -7,11 +8,12 @@ namespace
 {
     constexpr const char* presetEntry = "preset.json";
     constexpr const char* sampleFolder = "samples/";
-    constexpr juce::int64 maxPresetBytes = 4 * 1024 * 1024;
-    constexpr juce::int64 maxSampleBytes = 512 * 1024 * 1024;
+    constexpr juce::int64 maxPresetBytes = PresetSerializer::maxFileBytes;
+    constexpr juce::int64 maxSampleBytes = SampleManager::maxFileBytes;
 }
 
-juce::Result exportPackage (const PresetData& preset, const SampleManager& samples, const juce::File& target)
+juce::Result exportPackage (const PresetData& preset, const SampleManager& samples, const juce::File& target,
+                            const OverwriteConfirmation& confirmation)
 {
     // Where the samples came from on this computer is of no use to whoever
     // receives the package, and it would give away the user's folder names.
@@ -21,6 +23,10 @@ juce::Result exportPackage (const PresetData& preset, const SampleManager& sampl
         ref.originalPath.clear();
 
     const auto json = PresetSerializer::toJson (shared);
+
+    // Nothing goes into a package that importing it would refuse.
+    if ((juce::int64) json.getNumBytesAsUTF8() > maxPresetBytes)
+        return juce::Result::fail ("The preset is too large to put in a package.");
 
     juce::ZipFile::Builder builder;
     builder.addEntry (std::make_unique<juce::MemoryInputStream> (json.toRawUTF8(), json.getNumBytesAsUTF8(), true),
@@ -43,29 +49,34 @@ juce::Result exportPackage (const PresetData& preset, const SampleManager& sampl
         added.add (ref.id);
     }
 
-    const auto temporary = target.getSiblingFile (target.getFileNameWithoutExtension() + ".partial" + target.getFileExtension());
-    temporary.deleteFile();
+    SafeFileWriter file (target);
+
+    if (! file.openedOk())
+        return juce::Result::fail ("The package could not be created: " + target.getFullPathName());
 
     {
-        juce::FileOutputStream stream (temporary);
+        const auto stream = file.createStream();
 
-        if (! stream.openedOk())
-            return juce::Result::fail ("The package could not be created: " + target.getFullPathName());
-
-        if (! builder.writeToStream (stream, nullptr))
-        {
-            temporary.deleteFile();
+        if (! builder.writeToStream (*stream, nullptr))
             return juce::Result::fail ("The package could not be written (is the disk full?).");
-        }
     }
 
-    if (! temporary.moveFileTo (target))
+    if (file.finish().failed())
+        return juce::Result::fail ("The package could not be written (is the disk full?).");
+
     {
-        temporary.deleteFile();
-        return juce::Result::fail ("The package could not be saved to " + target.getFullPathName());
+        // Read back what is on the disk before it is given its name.
+        juce::ZipFile written (file.getTemporaryFile());
+        PresetData readBack;
+        const auto* entry = written.getEntry (presetEntry);
+        const std::unique_ptr<juce::InputStream> stream (entry != nullptr ? written.createStreamForEntry (*entry) : nullptr);
+
+        if (stream == nullptr || written.getNumEntries() != added.size() + 1
+            || PresetSerializer::fromJson (stream->readEntireStreamAsString(), readBack).failed())
+            return juce::Result::fail ("The package could not be written (is the disk full?).");
     }
 
-    return juce::Result::ok();
+    return describePublish (file.publish (confirmation), target);
 }
 
 juce::Result importPackage (const juce::File& package, const SampleManager& samples, PresetData& preset)
@@ -117,7 +128,13 @@ juce::Result importPackage (const juce::File& package, const SampleManager& samp
             return juce::Result::fail ("The package refers to a sample with an invalid name.");
 
         if (managed.existsAsFile())
-            continue;       // already on this computer
+        {
+            // Already on this computer - if it is what its name says it is.
+            if (const auto checked = samples.checkManagedFile (ref); checked.failed())
+                return checked;
+
+            continue;
+        }
 
         const auto* entry = zip.getEntry (juce::String (sampleFolder) + ref.fileName);
 
@@ -132,31 +149,8 @@ juce::Result importPackage (const juce::File& package, const SampleManager& samp
         if (stream == nullptr)
             return juce::Result::fail ("A sample in the package could not be read.");
 
-        samples.getDirectory().createDirectory();
-        const auto temporary = samples.getDirectory().getChildFile (ref.fileName + ".importing");
-        temporary.deleteFile();
-
-        {
-            juce::FileOutputStream output (temporary);
-
-            if (! output.openedOk() || output.writeFromInputStream (*stream, maxSampleBytes) < 0)
-            {
-                temporary.deleteFile();
-                return juce::Result::fail ("A sample could not be copied into " + samples.getDirectory().getFullPathName());
-            }
-        }
-
-        if (SampleManager::hashFile (temporary) != ref.id)
-        {
-            temporary.deleteFile();
-            return juce::Result::fail ("The sample \"" + ref.name + "\" in the package is damaged or is not the file the preset was made with.");
-        }
-
-        if (! temporary.moveFileTo (managed))
-        {
-            temporary.deleteFile();
-            return juce::Result::fail ("A sample could not be stored in " + samples.getDirectory().getFullPathName());
-        }
+        if (const auto stored = samples.storeVerified (*stream, ref, maxSampleBytes); stored.failed())
+            return stored;
     }
 
     preset = loaded;

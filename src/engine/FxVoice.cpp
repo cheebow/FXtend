@@ -78,10 +78,19 @@ void FxVoice::render (float* left, float* right, float* bodyGate, int numSamples
     pendingStartOffset -= first;
 
     if (first >= numSamples)
-        return;
+    {
+        // Not started yet. (Only when a block is rendered in pieces: a start
+        // always lies inside its block.) A release asked for later in the
+        // same block is counted from the block's start as well, so it has to
+        // move along with the pieces that pass before the voice begins.
+        if (state == State::releasing)
+            pendingReleaseOffset = std::max (0, pendingReleaseOffset - numSamples);
 
-    // Sample position (relative to this block) at which the body ends.
-    const double endPosition = (endPpq - timing.ppqStart) / timing.qnPerSample;
+        return;
+    }
+
+    // Sample position (relative to this block, or this piece of it) at which the body ends.
+    const double endPosition = timing.positionOf (endPpq);
     const int last = (int) std::clamp (std::ceil (endPosition - 1.0e-6), 0.0, (double) numSamples);
 
     int releaseFrom = numSamples;

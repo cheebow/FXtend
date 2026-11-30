@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "engine/FxTemplates.h"
 #include "preset/FactoryPresets.h"
+#include "NumberText.h"
 #include "preset/PresetPackage.h"
 
 #include <cstring>
@@ -47,19 +48,30 @@ namespace
         return juce::String (value, 2);
     }
 
-    /** Accepts "4", "0.5" and "1/2". Returns a negative number if it makes no sense. */
+    /** Accepts "4", "0.5" and "1/2". Returns a negative number if it makes no
+        sense: every part has to be a number, all of it ("1/2x" is not a half,
+        "x/2" is not zero, "1.2.3" is not 1.2). */
     double parseLength (const juce::String& text)
     {
-        const auto trimmed = text.trim();
-
-        if (trimmed.containsChar ('/'))
+        const auto number = [] (const juce::String& part)
         {
-            const double numerator = trimmed.upToFirstOccurrenceOf ("/", false, false).getDoubleValue();
-            const double denominator = trimmed.fromFirstOccurrenceOf ("/", false, false).getDoubleValue();
-            return denominator > 0.0 ? numerator / denominator : -1.0;
+            const auto trimmed = part.trim();
+            const auto value = trimmed.containsOnly ("0123456789.") ? fxtend::parseDecimal (trimmed.toStdString()) : std::nullopt;
+
+            // (No length is anywhere near a million; a number of sixty digits
+            // is not turned into a float.)
+            return value.has_value() && *value <= 1.0e6 ? *value : -1.0;
+        };
+
+        if (text.containsChar ('/'))
+        {
+            const double numerator = number (text.upToFirstOccurrenceOf ("/", false, false));
+            const double denominator = number (text.fromFirstOccurrenceOf ("/", false, false));
+            const double length = numerator > 0.0 && denominator > 0.0 ? numerator / denominator : -1.0;
+            return length <= 1.0e6 ? length : -1.0;         // (1 / 0.000...001 is not a length either)
         }
 
-        return trimmed.containsOnly ("0123456789.") && trimmed.isNotEmpty() ? trimmed.getDoubleValue() : -1.0;
+        return number (text);
     }
 }
 
@@ -76,6 +88,7 @@ ParameterKnob::ParameterKnob (juce::AudioProcessorValueTreeState& state, const j
     slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 16);
     slider.getProperties().set ("bipolar", bipolar);
+    useCheckedTextEntry (slider, state, parameterId);
     addAndMakeVisible (slider);
 }
 
@@ -163,6 +176,7 @@ FXtendAudioProcessorEditor::FXtendAudioProcessorEditor (FXtendAudioProcessor& p)
     manualBpmSlider.setSliderStyle (juce::Slider::LinearBar);
     manualBpmSlider.setTooltip ("Used when the host does not report a tempo");
     manualBpmAttachment = std::make_unique<APVTS::SliderAttachment> (state, ParamIDs::manualBpm, manualBpmSlider);
+    useCheckedTextEntry (manualBpmSlider, state, ParamIDs::manualBpm);
 
     lengthUnitBox.addItemList (juce::StringArray::fromTokens (lengthUnitChoices, "|", ""), 1);
     lengthUnitAttachment = std::make_unique<APVTS::ComboBoxAttachment> (state, ParamIDs::lengthUnit, lengthUnitBox);
@@ -368,19 +382,76 @@ void FXtendAudioProcessorEditor::setSaveMode (bool shouldShow)
 
 void FXtendAudioProcessorEditor::commitSave()
 {
-    const bool renaming = renameMode;
-    const auto result = renaming ? audioProcessor.renameCurrentPreset (nameEditor.getText())
-                                 : audioProcessor.saveUserPreset (nameEditor.getText());
-
-    if (result.failed())
+    if (renameMode)
     {
-        showMessage (result.getErrorMessage(), true);
+        const auto result = audioProcessor.renameCurrentPreset (nameEditor.getText());
+
+        if (result.failed())
+        {
+            rebuildPresetList();        // a preset changed elsewhere: show the folder as it is now
+            showMessage (result.getErrorMessage(), true);
+            return;
+        }
+
+        setSaveMode (false);
+        rebuildPresetList();
+        showMessage ("Renamed to \"" + audioProcessor.getCurrentPresetName() + "\"", false);
         return;
     }
 
-    setSaveMode (false);
-    rebuildPresetList();
-    showMessage (juce::String (renaming ? "Renamed to \"" : "Saved \"") + audioProcessor.getCurrentPresetName() + "\"", false);
+    finishSave (nameEditor.getText(), audioProcessor.trySaveUserPreset (nameEditor.getText()));
+}
+
+void FXtendAudioProcessorEditor::finishSave (const juce::String& name, const fxtend::PresetSaveResult& result)
+{
+    using Status = fxtend::PresetSaveResult::Status;
+
+    if (result.status == Status::failed)
+    {
+        rebuildPresetList();
+        showMessage (result.message, true);
+        return;
+    }
+
+    if (result.status == Status::saved)
+    {
+        setSaveMode (false);
+        rebuildPresetList();
+        showMessage ("Saved \"" + audioProcessor.getCurrentPresetName() + "\"", false);
+        return;
+    }
+
+    // A preset of that name is in the way. Only the user can say that it may
+    // go, and what they agree to is the version found just now: if it has
+    // changed again by the time they answer, nothing is saved.
+    const auto safeThis = juce::Component::SafePointer<FXtendAudioProcessorEditor> (this);
+    const auto revision = result.revision;
+
+    // (Held by the editor: if the host closes the window while the question is
+    // open, the question goes with it and is never answered.)
+    confirmSaveBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                      .withTitle ("Replace preset?")
+                                      .withMessage (result.message)
+                                      .withButton ("Replace", 1)
+                                      .withButton ("Cancel", 0)
+                                      .withAssociatedComponent (this),
+                                  [safeThis, name, revision] (int button)
+                                  {
+                                      if (safeThis == nullptr || button != 1)
+                                          return;         // cancelled: nothing is touched
+
+                                      auto confirmed = safeThis->audioProcessor.trySaveUserPreset (name, revision);
+
+                                      // Asked once. Another question straight away would only hide what happened.
+                                      if (confirmed.status == fxtend::PresetSaveResult::Status::needsConfirmation)
+                                      {
+                                          confirmed.status = fxtend::PresetSaveResult::Status::failed;
+                                          confirmed.message = "\"" + confirmed.name + "\" was changed in another FXtend a moment ago; nothing was saved. Save again to decide.";
+                                      }
+
+                                      safeThis->finishSave (name, confirmed);
+                                  });
 }
 
 void FXtendAudioProcessorEditor::showMessage (const juce::String& text, bool isError)
@@ -569,6 +640,10 @@ void FXtendAudioProcessorEditor::timerCallback()
     }
 
     undoButton.setEnabled (audioProcessor.canUndoRandomise());
+    refreshExportState();
+
+    if (const auto rejection = audioProcessor.takeStateRejection(); rejection.isNotEmpty())
+        showMessage (rejection, true);
 
     refreshFxType();
     refreshInfo();
@@ -664,16 +739,55 @@ void FXtendAudioProcessorEditor::choosePackage (bool isImport)
                                   if (safeThis == nullptr || file == juce::File())
                                       return;
 
+                                  const auto chosen = file;
                                   file = file.withFileExtension (PresetPackage::fileExtension);
-                                  const auto result = safeThis->audioProcessor.exportPresetPackage (file);
-                                  safeThis->showMessage (result.wasOk() ? "Exported " + file.getFileName() : result.getErrorMessage(),
-                                                         result.failed());
+
+                                  safeThis->confirmReplaceIfNeeded (chosen, file, [editor = safeThis, file] (const fxtend::OverwriteConfirmation& confirmation)
+                                  {
+                                      if (editor == nullptr)
+                                          return;
+
+                                      const auto result = editor->audioProcessor.exportPresetPackage (file, confirmation);
+                                      editor->showMessage (result.wasOk() ? "Exported " + file.getFileName() : result.getErrorMessage(),
+                                                           result.failed());
+                                  });
                               });
+}
+
+void FXtendAudioProcessorEditor::confirmReplaceIfNeeded (const juce::File& chosenInDialog, const juce::File& target,
+                                                        std::function<void (const fxtend::OverwriteConfirmation&)> proceed)
+{
+    // The save dialog has asked "replace?" about the file it returned, as it
+    // was when the user pressed Save. That covers the file about to be written
+    // unless the name was changed afterwards (an extension added) or the file
+    // appeared or changed in the meantime. Then the user is asked here, about
+    // exactly the file that is there now - and only that file is replaced.
+    if (! fxtend::needsExplicitReplaceQuestion (chosenInDialog, target))
+    {
+        proceed (fxtend::OverwriteConfirmation::forFileTheUserChose (target));
+        return;
+    }
+
+    const auto asked = fxtend::OverwriteConfirmation::forFileTheUserChose (target);
+
+    confirmReplaceBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions()
+                                                                .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                                                .withTitle ("Replace file?")
+                                                                .withMessage ("\"" + target.getFileName() + "\" already exists in " + target.getParentDirectory().getFileName()
+                                                                              + ". Replace it?")
+                                                                .withButton ("Replace", 1)
+                                                                .withButton ("Cancel", 0)
+                                                                .withAssociatedComponent (this),
+                                                            [onYes = std::move (proceed), asked] (int button)
+                                                            {
+                                                                if (button == 1)
+                                                                    onYes (asked);          // cancelled: nothing is written
+                                                            });
 }
 
 void FXtendAudioProcessorEditor::showExportMenu()
 {
-    if (exporting)
+    if (audioProcessor.isExportingWav())
         return;
 
     const auto safeThis = juce::Component::SafePointer<FXtendAudioProcessorEditor> (this);
@@ -734,8 +848,16 @@ void FXtendAudioProcessorEditor::chooseWavFile()
                               {
                                   const auto file = chooser.getResult();
 
-                                  if (safeThis != nullptr && file != juce::File())
-                                      safeThis->exportWavTo (file.withFileExtension ("wav"));
+                                  if (safeThis == nullptr || file == juce::File())
+                                      return;
+
+                                  const auto target = file.withFileExtension ("wav");
+
+                                  safeThis->confirmReplaceIfNeeded (file, target, [editor = safeThis, target] (const fxtend::OverwriteConfirmation& confirmation)
+                                  {
+                                      if (editor != nullptr)
+                                          editor->exportWavTo (target, confirmation);
+                                  });
                               });
 }
 
@@ -746,32 +868,26 @@ juce::String FXtendAudioProcessorEditor::defaultExportName (const juce::String& 
     return name.isEmpty() ? fallback : name;
 }
 
-void FXtendAudioProcessorEditor::exportWavTo (const juce::File& target)
+void FXtendAudioProcessorEditor::exportWavTo (const juce::File& target, const fxtend::OverwriteConfirmation& confirmation)
 {
-    // The request holds everything the render needs (including the sample
-    // audio), so the work can run in the background without touching the plugin.
-    auto request = audioProcessor.makeRenderRequest();
-    const auto options = exportOptions;
-    const auto safeThis = juce::Component::SafePointer<FXtendAudioProcessorEditor> (this);
+    // The export belongs to the plugin, not to this window: it carries on if
+    // the window is closed, and the plugin waits for it before it goes.
+    if (! audioProcessor.startWavExport (target, exportOptions, confirmation))
+        return;
 
-    exporting = true;
     exportButton.setEnabled (false);
     showMessage ("Exporting " + target.getFileName() + "...", false);
+}
 
-    juce::Thread::launch ([job = std::move (request), options, target, safeThis]
-    {
-        const auto result = exportWav (job, target, options);
+void FXtendAudioProcessorEditor::refreshExportState()
+{
+    juce::Result result = juce::Result::ok();
+    juce::File target;
 
-        juce::MessageManager::callAsync ([safeThis, result, target]
-        {
-            if (safeThis == nullptr)
-                return;
+    if (audioProcessor.takeWavExportResult (result, target))
+        showMessage (result.wasOk() ? "Exported " + target.getFileName() : result.getErrorMessage(), result.failed());
 
-            safeThis->exporting = false;
-            safeThis->exportButton.setEnabled (true);
-            safeThis->showMessage (result.wasOk() ? "Exported " + target.getFileName() : result.getErrorMessage(), result.failed());
-        });
-    });
+    exportButton.setEnabled (! audioProcessor.isExportingWav());
 }
 
 //==============================================================================

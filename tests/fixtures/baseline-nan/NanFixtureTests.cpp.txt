@@ -1,0 +1,80 @@
+// Run in the copy of the baseline source only: does typing "nan" into a value
+// box put NaN into a parameter, and is it saved in the state?
+#include "PluginTestSupport.h"
+#include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
+#include <cmath>
+
+using namespace fxtest;
+
+namespace
+{
+    void collectSliders (juce::Component& parent, std::vector<juce::Slider*>& found)
+    {
+        for (auto* child : parent.getChildren())
+        {
+            if (auto* s = dynamic_cast<juce::Slider*> (child)) found.push_back (s);
+            collectSliders (*child, found);
+        }
+    }
+}
+
+TEST_CASE ("NaN typed into value boxes", "[.nanfixture]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::File folder (std::getenv ("FXTEND_RENDER_DIR"));
+    REQUIRE (folder.createDirectory().wasOk());
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    REQUIRE (processor.loadPreset (processor.getPresetManager().indexOf ("Whoosh 02 Wide Resonant")).wasOk());
+    std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+
+    std::vector<juce::Slider*> sliders;
+    collectSliders (*editor, sliders);
+    juce::String text;
+    int typed = 0;
+
+    for (auto* slider : sliders)
+    {
+        juce::Label* box = nullptr;
+        for (auto* child : slider->getChildren())
+            if (auto* l = dynamic_cast<juce::Label*> (child)) box = l;
+        if (box == nullptr || typed >= 3) continue;
+        box->setText (typed == 2 ? "inf" : "nan", juce::sendNotificationSync);
+        ++typed;
+    }
+
+    int nans = 0;
+    for (auto* parameter : processor.getParameters().processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+            if (std::isnan (ranged->getValue()) || std::isinf (ranged->getValue()))
+            {
+                ++nans;
+                text << "not finite after typing: " << ranged->paramID << " = " << ranged->getValue() << "\n";
+            }
+
+    juce::MemoryBlock state;
+    processor.getStateInformation (state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+    REQUIRE (xml != nullptr);
+
+    for (auto* p : xml->getChildWithTagNameIterator ("PARAM"))
+    {
+        const auto v = p->getStringAttribute ("value");
+        if (! v.containsOnly ("0123456789.-+eE"))
+            text << "saved: " << p->getStringAttribute ("id") << " value=\"" << v << "\"\n";
+    }
+
+    text << "parameters not finite: " << nans << "\n";
+    folder.getChildFile ("state-nan.bin").replaceWithData (state.getData(), state.getSize());
+
+    FXtendAudioProcessor restored (storage.root);
+    restored.setStateInformation (state.getData(), (int) state.getSize());
+    text << "---- restored by the same build:\n" << "preset name: " << restored.getCurrentPresetName() << "\n";
+    for (auto* parameter : restored.getParameters().processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+            if (std::isnan (ranged->getValue()))
+                text << "NaN after restore: " << ranged->paramID << "\n";
+
+    folder.getChildFile ("nan.txt").replaceWithText (text, false, false, "\n");
+}

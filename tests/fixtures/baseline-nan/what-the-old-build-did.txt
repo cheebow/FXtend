@@ -1,0 +1,9 @@
+not finite after typing: manualBpm = nan
+not finite after typing: macro1 = nan
+saved: macro1 value="nan"
+saved: manualBpm value="nan"
+parameters not finite: 2
+---- restored by the same build:
+preset name: Whoosh 02 Wide Resonant
+NaN after restore: manualBpm
+NaN after restore: macro1

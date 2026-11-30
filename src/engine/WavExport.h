@@ -1,6 +1,7 @@
 #pragma once
 
 #include "OfflineRenderer.h"
+#include "../SafeFile.h"
 
 #include <juce_core/juce_core.h>
 
@@ -21,8 +22,16 @@ bool prepareStretchedSamples (RenderRequest& request, const std::function<bool()
 
 /** Renders the request's FX - the body plus, in Natural mode, its tail - and
     writes it as a stereo WAV. The request's tempo is used as a fixed tempo.
-    Not for the audio thread. */
+    Not for the audio thread.
+
+    The file appears under its name only when all of it has been written and
+    read back (see SafeFileWriter). Without a confirmation it is only ever a
+    new file: a file that already has the name is left alone and the export
+    fails. With one, exactly the file the user agreed to replace is replaced. */
 juce::Result exportWav (RenderRequest request, const juce::File& target, const WavExportOptions& options,
-                        const std::function<bool()>& shouldAbort = {});
+                        const std::function<bool()>& shouldAbort = {}, const OverwriteConfirmation& confirmation = {});
+
+/** What a failed publish is called in a message to the user. */
+juce::Result describePublish (const PublishResult& result, const juce::File& target);
 
 } // namespace fxtend

@@ -1,4 +1,5 @@
 #include "Parameters.h"
+#include "NumberText.h"
 
 using namespace fxtend;
 
@@ -34,6 +35,37 @@ namespace
         return juce::AudioParameterFloatAttributes().withLabel (unit).withStringFromValueFunction (formatValue);
     }
 
+    /** juce::AudioParameterFloat and ...Int turn any text into a number:
+        "loud" is 0 and "12abc" is 12, the parameter moves there and the host
+        records it as automation. These two take text for a value only when
+        all of it is one (see parseParameterText). A host asking for the value
+        of other text gets the current value back - the plugin formats have no
+        way of saying "that is not a value" - so applying the answer changes
+        nothing. Everything else about the parameters is JUCE's. */
+    class CheckedFloatParameter final : public juce::AudioParameterFloat
+    {
+    public:
+        using juce::AudioParameterFloat::AudioParameterFloat;
+
+        float getValueForText (const juce::String& text) const override
+        {
+            const auto value = parseParameterText (*this, text);
+            return convertTo0to1 (value.has_value() ? *value : (float) get());
+        }
+    };
+
+    class CheckedIntParameter final : public juce::AudioParameterInt
+    {
+    public:
+        using juce::AudioParameterInt::AudioParameterInt;
+
+        float getValueForText (const juce::String& text) const override
+        {
+            const auto value = parseParameterText (*this, text);
+            return convertTo0to1 (value.has_value() ? *value : (float) get());
+        }
+    };
+
     void setParameter (juce::AudioProcessorValueTreeState& state, const juce::String& id, float value)
     {
         if (auto* parameter = state.getParameter (id))
@@ -48,6 +80,35 @@ namespace
             }
         }
     }
+}
+
+std::optional<float> parseParameterText (const juce::RangedAudioParameter& parameter, const juce::String& text)
+{
+    const auto value = parseValueText (text.toStdString(), parameter.getLabel().toStdString());
+
+    if (! value.has_value())
+        return std::nullopt;
+
+    // A number outside the range means its nearest end, as it always has.
+    const auto& range = parameter.getNormalisableRange();
+    return range.snapToLegalValue (juce::jlimit (range.start, range.end, *value));
+}
+
+void useCheckedTextEntry (juce::Slider& slider, juce::RangedAudioParameter& parameter)
+{
+    // The slider compares what this returns with the value it has, and does
+    // nothing at all when they are the same.
+    slider.valueFromTextFunction = [&slider, &parameter] (const juce::String& text)
+    {
+        const auto value = parseParameterText (parameter, text);
+        return value.has_value() ? (double) *value : slider.getValue();
+    };
+}
+
+void useCheckedTextEntry (juce::Slider& slider, juce::AudioProcessorValueTreeState& state, const juce::String& parameterId)
+{
+    if (auto* parameter = state.getParameter (parameterId))
+        useCheckedTextEntry (slider, *parameter);
 }
 
 juce::String ParamIDs::macro (int index)
@@ -87,21 +148,21 @@ namespace
                 return std::make_unique<juce::AudioParameterChoice> (pid (id), name, splitChoices (field.choices), juce::roundToInt (defaultValue));
 
             case Kind::integer:
-                return std::make_unique<juce::AudioParameterInt> (pid (id), name, juce::roundToInt (field.min),
-                                                                  juce::roundToInt (field.max), juce::roundToInt (defaultValue));
+                return std::make_unique<CheckedIntParameter> (pid (id), name, juce::roundToInt (field.min),
+                                                              juce::roundToInt (field.max), juce::roundToInt (defaultValue));
 
             case Kind::continuous:
                 break;
         }
 
-        return std::make_unique<juce::AudioParameterFloat> (pid (id), name, makeRange (field.min, field.max, field.centre),
-                                                            defaultValue, floatAttributes (field.unit));
+        return std::make_unique<CheckedFloatParameter> (pid (id), name, makeRange (field.min, field.max, field.centre),
+                                                        defaultValue, floatAttributes (field.unit));
     }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
-    using Float = juce::AudioParameterFloat;
+    using Float = CheckedFloatParameter;
     using Choice = juce::AudioParameterChoice;
 
     juce::AudioProcessorValueTreeState::ParameterLayout layout;

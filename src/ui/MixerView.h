@@ -155,6 +155,7 @@ private:
         strip.fader->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 76, 20);
         strip.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, parameterId, *strip.fader);
         strip.fader->setTextValueSuffix (" dB");
+        useCheckedTextEntry (*strip.fader, state, parameterId);
     }
 
     static constexpr int masterFaderWidth = 96;

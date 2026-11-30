@@ -7,6 +7,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 
 namespace fxtest
 {
@@ -15,9 +17,17 @@ namespace fxtest
     so tests never touch the real user folders. */
 struct TempStorage
 {
+    /** Where the folders are made: the system's temporary folder, or the one
+        named by FXTEND_TEST_TEMP_DIR - to run the tests on another disk, such
+        as an exFAT disk image (see docs/TEST_PLAN.md). */
+    static juce::File parentFolder()
+    {
+        const char* chosen = std::getenv ("FXTEND_TEST_TEMP_DIR");
+        return chosen != nullptr && *chosen != 0 ? juce::File (chosen) : juce::File::getSpecialLocation (juce::File::tempDirectory);
+    }
+
     TempStorage()
-        : root (juce::File::getSpecialLocation (juce::File::tempDirectory)
-                    .getChildFile ("fxtend-tests-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64())))
+        : root (parentFolder().getChildFile ("fxtend-tests-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64())))
     {
         root.createDirectory();
     }
@@ -103,6 +113,50 @@ inline long long playOneNote (FXtendAudioProcessor& processor, FakePlayHead& pla
                               double sampleRate = 48000.0)
 {
     return playNote (processor, playHead, blockSize, totalSamples, sampleRate).lastAudible;
+}
+
+inline juce::String exact (float value)
+{
+    juce::uint32 bits = 0;
+    std::memcpy (&bits, &value, sizeof (bits));
+    return juce::String::toHexString ((juce::int64) bits).paddedLeft ('0', 8);
+}
+
+/** The whole sound of a processor, bit for bit, as text. */
+inline juce::String describeSound (FXtendAudioProcessor& processor)
+{
+    juce::String text;
+    text << "preset name: " << processor.getCurrentPresetName() << "\n";
+
+    for (auto* parameter : processor.getParameters().processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+            text << ranged->paramID << " = " << exact (ranged->getValue()) << " " << ranged->getCurrentValueAsText() << "\n";
+
+    const auto patch = processor.getCurrentPatch();
+
+    for (size_t layer = 0; layer < patch.synth.size(); ++layer)
+    {
+        const fxtend::CurvePoints* curves[] = { &patch.synth[layer].ampPoints, &patch.synth[layer].pitchPoints, &patch.synth[layer].cutoffPoints };
+
+        for (int curve = 0; curve < 3; ++curve)
+        {
+            text << "curve " << (int) layer << "/" << curve << ":";
+
+            for (float point : *curves[curve])
+                text << " " << exact (point);
+
+            text << "\n";
+        }
+    }
+
+    for (int slot = 0; slot < fxtend::numSampleLayers; ++slot)
+    {
+        const auto info = processor.getSampleInfo (slot);
+        text << "sample " << slot << ": id=" << info.ref.id << " file=" << info.ref.fileName << " name=" << info.ref.name
+             << " loaded=" << (int) info.loaded << " missing=" << (int) info.missing << "\n";
+    }
+
+    return text;
 }
 
 /** Writes a sine tone to a WAV or AIFF file (chosen by the extension). */

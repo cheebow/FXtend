@@ -51,6 +51,9 @@ FieldControl::FieldControl (juce::AudioProcessorValueTreeState& state, const Des
         addAndMakeVisible (slider);
         sliderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, field.parameterId, slider);
         slider.setTextValueSuffix (field.unit.isEmpty() ? juce::String() : " " + field.unit);
+
+        if (parameter != nullptr)
+            useCheckedTextEntry (slider, *parameter);
     }
 }
 

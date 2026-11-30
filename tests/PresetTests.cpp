@@ -1,3 +1,4 @@
+#include "DevelopmentFiles.h"
 #include "TestHost.h"
 #include "engine/FxTemplates.h"
 #include "engine/LayerFields.h"
@@ -285,11 +286,23 @@ TEST_CASE ("Report the levels of every factory preset", "[.levels]")
 
 // Writes every factory preset (with its tail) to a WAV for listening:
 //   FXTEND_RENDER_DIR=/some/folder [FXTEND_RENDER_BARS=4] FXtendTests "[.presets]"
+// Files that are already there are left alone (see DevelopmentFiles.h).
 TEST_CASE ("Render every factory preset to a WAV file", "[.presets]")
 {
-    const char* directory = std::getenv ("FXTEND_RENDER_DIR");
-    REQUIRE (directory != nullptr);
+    const auto output = fxtest::DevelopmentOutput::fromEnvironment();
     const char* barsText = std::getenv ("FXTEND_RENDER_BARS");
+    const auto nameOf = [] (const PresetData& preset) { return preset.name.replaceCharacter (' ', '_') + ".wav"; };
+
+    {
+        juce::StringArray names;
+
+        for (const auto& preset : getFactoryPresets())
+            names.add (nameOf (preset));
+
+        const auto check = output.checkNames (names);
+        INFO (check.getErrorMessage());
+        REQUIRE (check.wasOk());
+    }
 
     for (const auto& preset : getFactoryPresets())
     {
@@ -301,17 +314,9 @@ TEST_CASE ("Render every factory preset to a WAV file", "[.presets]")
         const auto result = renderOffline (request);
         REQUIRE (result.completed);
 
-        const auto file = juce::File (directory).getChildFile (preset.name.replaceCharacter (' ', '_') + ".wav");
-        file.deleteFile();
-        std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
-        REQUIRE (stream != nullptr);
-
-        juce::WavAudioFormat format;
-        auto writer = format.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (request.sampleRate)
-                                                                                    .withNumChannels (2)
-                                                                                    .withBitsPerSample (24));
-        REQUIRE (writer != nullptr);
-        REQUIRE (writer->writeFromAudioSampleBuffer (result.audio, 0, result.audio.getNumSamples()));
+        const auto written = output.writeWav (nameOf (preset), result.audio, request.sampleRate);
+        INFO (written.getErrorMessage());
+        REQUIRE (written.wasOk());
     }
 }
 

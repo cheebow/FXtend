@@ -4,6 +4,7 @@
 #include "dsp/TimeStretchProcessor.h"
 #include "engine/FxEngine.h"
 #include "engine/OfflineRenderer.h"
+#include "engine/WavExport.h"
 #include "preset/PresetManager.h"
 #include "sample/SampleManager.h"
 
@@ -82,11 +83,14 @@ public:
     /** The current sound with its sample references, as a preset. */
     fxtend::PresetData getCurrentPreset (const juce::String& name) const;
 
-    /** Loads a complete preset, including (where they can be found) its samples. */
-    void applyPreset (const fxtend::PresetData& preset);
+    /** Loads a complete preset, including (where they can be found) its samples.
+        revision: for a user preset this instance has just read from or written
+        to disk, that version (see saveUserPreset). Leave empty otherwise. */
+    void applyPreset (const fxtend::PresetData& preset, const juce::String& revision = {});
 
-    /** Writes the current sound and the sample files it uses into one file. */
-    juce::Result exportPresetPackage (const juce::File& target) const;
+    /** Writes the current sound and the sample files it uses into one file.
+        Without a confirmation the file is only ever a new one (see exportWav). */
+    juce::Result exportPresetPackage (const juce::File& target, const fxtend::OverwriteConfirmation& confirmation = {}) const;
 
     /** Loads a package made by exportPresetPackage and keeps it as a user preset. */
     juce::Result importPresetPackage (const juce::File& package);
@@ -109,8 +113,40 @@ public:
         const auto& status = engine.getStatus();
         return status.activeVoices.load() > 0 || status.tailActive.load();
     }
+    /** Saves the current sound as a user preset.
+
+        A new name makes a new preset. The preset this instance itself loaded
+        or last saved is replaced without a question, as long as it is still
+        that version on disk. Every other preset of that name - another one, a
+        name differing only in case, one changed by another FXtend in the
+        meantime, or the namesake of a sound that came with the project rather
+        than from the preset folder - is only replaced if the user says so:
+        the result then is needsConfirmation, with the question to ask in
+        `message`. Call again with the result's revision to say yes. If the
+        preset has changed again by then, nothing is saved. */
+    fxtend::PresetSaveResult trySaveUserPreset (const juce::String& name, const juce::String& confirmedRevision = {});
+
+    /** trySaveUserPreset without anybody to ask: where a confirmation would
+        be needed, nothing is saved and the result is a failure. */
     juce::Result saveUserPreset (const juce::String& name);
     juce::String getCurrentPresetName() const;
+
+    /** A project or host preset could not be restored (it was damaged or not
+        FXtend's): the text to show the user, once. Empty if there is none. */
+    juce::String takeStateRejection();
+
+    //==========================================================================
+    // WAV export. It runs on a thread this object owns and waits for when it
+    // is destroyed, so nothing of it is left running in a host that unloads
+    // the plugin; closing the editor does not interrupt it.
+
+    /** Renders the current FX to a file in the background. False if an export is still running. */
+    bool startWavExport (const juce::File& target, const fxtend::WavExportOptions& options,
+                         const fxtend::OverwriteConfirmation& confirmation);
+    bool isExportingWav() const noexcept;
+
+    /** True once after each export has ended, with how it went. */
+    bool takeWavExportResult (juce::Result& result, juce::File& target);
 
     /** User presets can be renamed and deleted; factory presets cannot. */
     bool isCurrentPresetUserPreset() const;
@@ -176,6 +212,8 @@ private:
     };
 
     class StretchWorker;
+    class ExportWorker;
+    struct DecodedState;
 
     void timerCallback() override;
     fxtend::TransportState readTransport() const;
@@ -227,6 +265,7 @@ private:
     fxtend::SampleSources liveSources;
     juce::SpinLock sampleLock;
     std::unique_ptr<StretchWorker> stretchWorker;
+    std::unique_ptr<ExportWorker> exportWorker;
     std::atomic<int> sampleRevision { 0 };
     std::atomic<double> stretchBpm { 120.0 };
     std::atomic<int> stretchTimeSigNumerator { 4 }, stretchTimeSigDenominator { 4 };
@@ -251,9 +290,34 @@ private:
     // editor reads the name, hence the lock.
     juce::String currentPresetName;
     mutable juce::CriticalSection nameLock;
+
+    // Which user preset, in which version on disk, the current sound was
+    // loaded from or saved to by this instance (PresetManager::getRevision).
+    // Empty when the sound has another origin - above all a restored project:
+    // the preset folder may hold a newer preset of that name, and what is
+    // there now was never loaded here. Guarded by nameLock.
+    juce::String loadedRevision;
+    juce::String stateRejection;                // guarded by nameLock
+    void setLoadedRevision (const juce::String& revision);
+    juce::String getLoadedRevision() const;
+
+    // One setStateInformation or getStateInformation at a time: two restores
+    // never mix, and a state is never saved half way through a restore.
+    //
+    // That is all it covers. The message thread replacing the sound (loading a
+    // preset, choosing an FX type, Undo, loading a sample) does not take it,
+    // because it reports every parameter to the host as it goes, and holding a
+    // lock across those calls could leave a host waiting for itself. So a host
+    // that saves the state from another thread at the very moment a preset is
+    // being loaded can still get a mixture of the old and the new sound in
+    // that one save - as it always could.
+    juce::CriticalSection stateLock;
+
+    void rejectState (const juce::String& reason);
     fxtend::Patch undoPatch;
     std::atomic<bool> hasUndoPatch { false };
     fxtend::PresetData undoPreset;     // used instead of undoPatch when undoIncludesSamples
+    juce::String undoRevision;         // what loadedRevision was for undoPreset
     bool undoIncludesSamples = false;
     juce::Random random;
     std::atomic<int> patchRevision { 0 };

@@ -68,7 +68,11 @@ private:
     void showFileMenu();
     void showExportMenu();
     void chooseWavFile();
-    void exportWavTo (const juce::File& target);
+    void exportWavTo (const juce::File& target, const fxtend::OverwriteConfirmation& confirmation);
+    void refreshExportState();
+    void confirmReplaceIfNeeded (const juce::File& chosenInDialog, const juce::File& target,
+                                 std::function<void (const fxtend::OverwriteConfirmation&)> proceed);
+    void finishSave (const juce::String& name, const fxtend::PresetSaveResult& result);
     juce::String defaultExportName (const juce::String& fallback) const;
     void choosePackage (bool isImport);
 
@@ -116,7 +120,8 @@ private:
     juce::TextButton previewButton { "Preview" }, exportButton { "Export WAV" };
     fxtend::WavExportOptions exportOptions;
     std::unique_ptr<juce::FileChooser> fileChooser;
-    bool exporting = false;
+    juce::ScopedMessageBox confirmSaveBox;         // "Replace preset?"
+    juce::ScopedMessageBox confirmReplaceBox;      // "Replace file?"
     juce::Label tailTitle, retriggerTitle, stoppedTitle, messageLabel;
     juce::ComboBox tailBox, retriggerBox, stoppedBox;
     std::unique_ptr<APVTS::ComboBoxAttachment> tailAttachment, retriggerAttachment, stoppedAttachment;

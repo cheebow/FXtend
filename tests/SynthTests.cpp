@@ -1,3 +1,4 @@
+#include "DevelopmentFiles.h"
 #include "TestHost.h"
 #include "engine/FxTemplates.h"
 
@@ -263,10 +264,20 @@ TEST_CASE ("A layer can be limited to part of the body", "[synth]")
 
 // Writes each FX type to a WAV for listening:
 //   FXTEND_RENDER_DIR=/some/folder FXtendTests "[.render]"
+// Files that are already there are left alone (see DevelopmentFiles.h).
 TEST_CASE ("Render FX types to WAV files", "[.render]")
 {
-    const char* directory = std::getenv ("FXTEND_RENDER_DIR");
-    REQUIRE (directory != nullptr);
+    const auto output = fxtest::DevelopmentOutput::fromEnvironment();
+    juce::StringArray names;
+
+    for (int typeIndex = 0; typeIndex < numFxTypes; ++typeIndex)
+        names.add (juce::String (getFxTypeName ((FxType) typeIndex)).replaceCharacter (' ', '_') + ".wav");
+
+    {
+        const auto check = output.checkNames (names);
+        INFO (check.getErrorMessage());
+        REQUIRE (check.wasOk());
+    }
 
     for (int typeIndex = 0; typeIndex < numFxTypes; ++typeIndex)
     {
@@ -280,17 +291,8 @@ TEST_CASE ("Render FX types to WAV files", "[.render]")
         buffer.copyFrom (0, 0, audio[0].data(), buffer.getNumSamples());
         buffer.copyFrom (1, 0, audio[1].data(), buffer.getNumSamples());
 
-        const auto file = juce::File (directory).getChildFile (juce::String (getFxTypeName (type)).replaceCharacter (' ', '_') + ".wav");
-        file.deleteFile();
-
-        std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
-        REQUIRE (stream != nullptr);
-
-        juce::WavAudioFormat format;
-        auto writer = format.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (48000.0)
-                                                                                    .withNumChannels (2)
-                                                                                    .withBitsPerSample (24));
-        REQUIRE (writer != nullptr);
-        REQUIRE (writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples()));
+        const auto written = output.writeWav (names[typeIndex], buffer, 48000.0);
+        INFO (written.getErrorMessage());
+        REQUIRE (written.wasOk());
     }
 }

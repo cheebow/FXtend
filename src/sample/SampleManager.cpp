@@ -1,4 +1,5 @@
 #include "SampleManager.h"
+#include "../SafeFile.h"
 #include "../Storage.h"
 
 #include <juce_cryptography/juce_cryptography.h>
@@ -69,17 +70,108 @@ juce::Result SampleManager::importFile (const juce::File& source, SampleRef& ref
 
     const auto managed = getManagedFile (imported);
 
-    if (! managed.existsAsFile())
+    if (managed.existsAsFile())
     {
-        if (! directory.isDirectory() && directory.createDirectory().failed())
-            return juce::Result::fail ("The sample folder could not be created: " + directory.getFullPathName());
+        if (const auto checked = checkManagedFile (imported); checked.failed())
+            return checked;
+    }
+    else
+    {
+        juce::FileInputStream stream (source);
 
-        if (! source.copyFileTo (managed))
-            return juce::Result::fail ("The sample could not be copied to " + directory.getFullPathName());
+        if (! stream.openedOk())
+            return juce::Result::fail ("\"" + source.getFileName() + "\" could not be read.");
+
+        if (const auto stored = storeVerified (stream, imported, maxFileBytes); stored.failed())
+            return stored;
     }
 
     ref = imported;
     return juce::Result::ok();
+}
+
+juce::Result SampleManager::checkManagedFile (const SampleRef& ref) const
+{
+    const auto managed = getManagedFile (ref);
+
+    if (managed != juce::File() && hashFile (managed) == ref.id)
+        return juce::Result::ok();
+
+    // On disks where a new file has to reserve its name with an empty file
+    // first (exFAT; see moveFileAsNew), another instance storing this very
+    // sample shows up as an empty file for a moment. Give it that moment
+    // before calling the copy damaged. (An empty file left by a crash stays
+    // empty, and is reported after the wait.)
+    const auto deadline = juce::Time::getMillisecondCounter() + 3000u;
+
+    while (managed != juce::File() && managed.existsAsFile() && managed.getSize() == 0
+           && juce::Time::getMillisecondCounter() < deadline)
+    {
+        juce::Thread::sleep (10);
+
+        if (hashFile (managed) == ref.id)
+            return juce::Result::ok();
+    }
+
+    if (managed != juce::File() && hashFile (managed) == ref.id)
+        return juce::Result::ok();
+
+    // Never replaced automatically, and never played as if it were the sample.
+    return juce::Result::fail ("The stored copy of \"" + ref.name + "\" is damaged: " + managed.getFullPathName()
+                               + ". Remove that file and load the sample again.");
+}
+
+juce::Result SampleManager::storeVerified (juce::InputStream& source, const SampleRef& ref, juce::int64 maxBytes) const
+{
+    const auto managed = getManagedFile (ref);
+    const auto cannotStore = [this] { return juce::Result::fail ("The sample could not be copied to " + directory.getFullPathName()); };
+
+    if (managed == juce::File())
+        return cannotStore();
+
+    if (! directory.isDirectory() && directory.createDirectory().failed() && ! directory.isDirectory())
+        return juce::Result::fail ("The sample folder could not be created: " + directory.getFullPathName());
+
+    SafeFileWriter file (managed);
+
+    if (! file.openedOk())
+        return cannotStore();
+
+    juce::HeapBlock<char> chunk (65536);
+    juce::int64 total = 0;
+
+    for (;;)
+    {
+        const auto count = source.read (chunk, 65536);
+
+        if (count < 0)
+            return cannotStore();
+
+        if (count == 0)
+            break;
+
+        total += count;
+
+        if (total > maxBytes)
+            return juce::Result::fail ("The sample \"" + ref.name + "\" is too large.");
+
+        if (! file.write (chunk, (size_t) count))
+            return cannotStore();
+    }
+
+    if (file.finish().failed())
+        return cannotStore();
+
+    // What is on the disk now, not what was meant to be written.
+    if (hashFile (file.getTemporaryFile()) != ref.id)
+        return juce::Result::fail ("The sample \"" + ref.name + "\" is damaged or is not the file it is supposed to be.");
+
+    const auto published = file.publishAsNew();
+
+    if (published.status == PublishResult::Status::targetExists)
+        return checkManagedFile (ref);      // stored by another instance in the meantime
+
+    return published.wasOk() ? juce::Result::ok() : cannotStore();
 }
 
 juce::File SampleManager::getManagedFile (const SampleRef& ref) const
@@ -106,8 +198,8 @@ bool SampleManager::locate (const SampleRef& ref) const
     if (ref.originalPath.isNotEmpty() && juce::File::isAbsolutePath (ref.originalPath)
         && original.existsAsFile() && hashFile (original) == ref.id)
     {
-        directory.createDirectory();
-        return original.copyFileTo (managed);
+        juce::FileInputStream stream (original);
+        return stream.openedOk() && storeVerified (stream, ref, maxFileBytes).wasOk();
     }
 
     return false;

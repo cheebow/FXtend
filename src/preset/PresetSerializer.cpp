@@ -1,5 +1,8 @@
 #include "PresetSerializer.h"
+#include "../NumberText.h"
 #include "../engine/LayerFields.h"
+
+#include <cmath>
 
 namespace fxtend::PresetSerializer
 {
@@ -18,11 +21,36 @@ namespace
         return values;
     }
 
+    /** A JSON number that is a number: not a string that happens to read as
+        one ("nan" would become NaN and pass every range check), not infinite. */
+    bool isFiniteNumber (const juce::var& value) noexcept
+    {
+        return (value.isInt() || value.isInt64() || value.isDouble()) && std::isfinite ((double) value);
+    }
+
+    /** A curve is taken whole or not at all: the wrong number of values, or
+        one that is not a finite number, leaves the curve at its default, as a
+        missing curve does. */
     void pointsFromVar (const juce::var& data, CurvePoints& points)
     {
-        if (const auto* values = data.getArray(); values != nullptr && values->size() == (int) points.size())
-            for (size_t i = 0; i < points.size(); ++i)
-                points[i] = juce::jlimit (0.0f, 1.0f, (float) (double) values->getReference ((int) i));
+        const auto* values = data.getArray();
+
+        if (values == nullptr || values->size() != (int) points.size())
+            return;
+
+        CurvePoints read {};
+
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            const auto& value = values->getReference ((int) i);
+
+            if (! isFiniteNumber (value))
+                return;
+
+            read[i] = juce::jlimit (0.0f, 1.0f, (float) (double) value);
+        }
+
+        points = read;
     }
 
     float readNumber (const juce::var& object, const juce::Identifier& key, float fallback, float min, float max)
@@ -159,6 +187,13 @@ juce::String toJson (const PresetData& preset)
     return juce::JSON::toString (toVar (preset));
 }
 
+juce::MemoryBlock toFileBytes (const PresetData& preset)
+{
+    juce::MemoryOutputStream stream;
+    stream.writeText (toJson (preset), false, false, "\r\n");
+    return stream.getMemoryBlock();
+}
+
 juce::Result fromVar (const juce::var& data, PresetData& preset)
 {
     if (! data.isObject() || data["format"].toString() != formatName)
@@ -181,7 +216,8 @@ juce::Result fromVar (const juce::var& data, PresetData& preset)
 
     if (const auto* macros = data["macros"].getArray())
         for (int i = 0; i < juce::jmin (numMacros, macros->size()); ++i)
-            loaded.patch.macros[(size_t) i] = juce::jlimit (0.0f, 1.0f, (float) (double) macros->getReference (i));
+            if (isFiniteNumber (macros->getReference (i)))      // anything else keeps the default, like a missing value
+                loaded.patch.macros[(size_t) i] = juce::jlimit (0.0f, 1.0f, (float) (double) macros->getReference (i));
 
     if (const auto* layers = data["synth"].getArray())
     {
@@ -225,6 +261,11 @@ juce::Result fromVar (const juce::var& data, PresetData& preset)
 
 juce::Result fromJson (const juce::String& json, PresetData& preset)
 {
+    // Numbers the JSON parser would overflow on are refused before it sees
+    // them (see jsonHasUnsafeNumber). No preset FXtend writes has one.
+    if (jsonHasUnsafeNumber (json.toStdString()))
+        return juce::Result::fail ("The preset file could not be read: it contains a number that is out of range.");
+
     juce::var data;
     const auto result = juce::JSON::parse (json, data);
 

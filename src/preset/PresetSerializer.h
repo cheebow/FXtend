@@ -35,8 +35,17 @@ namespace PresetSerializer
     inline constexpr const char* formatName = "fxtend-preset";
     inline constexpr const char* fileExtension = ".fxpreset";
 
+    /** No preset file is larger than this (they are a few kilobytes). The same
+        limit is applied where presets are written, listed, loaded and taken
+        out of a package, so nothing is saved that would not be read back. */
+    inline constexpr juce::int64 maxFileBytes = 4 * 1024 * 1024;
+
     juce::var toVar (const PresetData& preset);
     juce::String toJson (const PresetData& preset);
+
+    /** The contents of a preset file: the JSON as UTF-8 with CR LF line ends,
+        byte for byte what every version has written. */
+    juce::MemoryBlock toFileBytes (const PresetData& preset);
 
     /** Missing values keep their defaults, so older files load in newer versions.
         Fails for files that are not presets or come from a newer format version. */

@@ -18,6 +18,9 @@ class SampleManager
 public:
     static constexpr double maxSeconds = 60.0;
 
+    /** No audio file of maxSeconds is anywhere near this. */
+    static constexpr juce::int64 maxFileBytes = 512 * 1024 * 1024;
+
     /** Uses the standard managed sample folder. */
     SampleManager();
 
@@ -30,6 +33,17 @@ public:
     /** Checks the file (WAV or AIFF, at most maxSeconds long), copies it into
         the managed folder if it is not there yet, and fills in the reference. */
     juce::Result importFile (const juce::File& source, SampleRef& ref) const;
+
+    /** Puts a sample into the managed folder under the name its reference
+        gives it. The bytes are accepted only if they hash to the reference's
+        id; they reach the folder complete or not at all, and never in place
+        of a file that is there. If the managed copy exists already - another
+        instance may have stored it this instant - that copy is checked the
+        same way and used. */
+    juce::Result storeVerified (juce::InputStream& source, const SampleRef& ref, juce::int64 maxBytes) const;
+
+    /** Whether the managed copy is the file its name (a hash) says it is. */
+    juce::Result checkManagedFile (const SampleRef& ref) const;
 
     /** The managed copy for a reference (which may not exist on this computer). */
     juce::File getManagedFile (const SampleRef& ref) const;

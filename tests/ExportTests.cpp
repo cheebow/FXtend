@@ -87,7 +87,12 @@ TEST_CASE ("Exported WAVs have the requested format and exactly the FX length", 
 
         options.sampleRate = 96000.0;
         options.floatingPoint = true;
-        REQUIRE (exportWav (oneBarRequest (FxType::subDrop, TailMode::strict), target, options).wasOk());
+
+        // The same file again: only because "the user" agrees to replace it.
+        REQUIRE (exportWav (oneBarRequest (FxType::subDrop, TailMode::strict), target, options).failed());
+        REQUIRE (readWav (target).audio.getNumSamples() == 82688);
+        REQUIRE (exportWav (oneBarRequest (FxType::subDrop, TailMode::strict), target, options, {},
+                            OverwriteConfirmation::forFileTheUserChose (target)).wasOk());
 
         const auto wav = readWav (target);
         REQUIRE (wav.sampleRate == Catch::Approx (96000.0));
@@ -119,7 +124,7 @@ TEST_CASE ("Exported WAVs have the requested format and exactly the FX length", 
 
         WavExportOptions soft;
         soft.velocity = 50;
-        REQUIRE (exportWav (request, target, soft).wasOk());
+        REQUIRE (exportWav (request, target, soft, {}, OverwriteConfirmation::forFileTheUserChose (target)).wasOk());
         const float quiet = readWav (target).audio.getMagnitude (0, 90000);
 
         REQUIRE (quiet < 0.5f * normal);

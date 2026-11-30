@@ -38,7 +38,17 @@ struct BlockTiming
     bool timeSigFromHost = false;   // false -> 4/4 fallback in use
     bool discontinuity = false;     // seek / loop / start / stop since the last block
 
-    double ppqAt (int sample) const noexcept { return ppqStart + sample * qnPerSample; }
+    /** When a block is rendered in pieces (see FxEngine::process), the piece's
+        first sample within the block. Sample numbers given to ppqAt() and
+        positionOf() are then counted from the start of the piece, and both
+        give exactly the values the whole block would: the offset is added as
+        a whole number before anything is multiplied. */
+    int sampleOffset = 0;
+
+    double ppqAt (int sample) const noexcept { return ppqStart + (sampleOffset + sample) * qnPerSample; }
+
+    /** Where a quarter-note position falls, in samples from the start of the piece. */
+    double positionOf (double ppq) const noexcept { return (ppq - ppqStart) / qnPerSample - sampleOffset; }
 };
 
 /** Turns per-block host transport info into a continuous quarter-note timeline.

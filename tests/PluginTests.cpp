@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "DevelopmentFiles.h"
 #include "PluginTestSupport.h"
 
 #include <catch2/catch_approx.hpp>
@@ -150,10 +151,19 @@ TEST_CASE ("The current user preset can be renamed; factory presets cannot", "[p
 
 // Saves a picture of the editor for checking the layout:
 //   FXTEND_RENDER_DIR=/some/folder FXtendTests "[.snapshot]"
+// Pictures that are already there are left alone; FXTEND_RENDER_OVERWRITE=1
+// replaces those of an earlier run (see DevelopmentFiles.h).
 TEST_CASE ("Render the editor to PNG files", "[.snapshot]")
 {
-    const char* directory = std::getenv ("FXTEND_RENDER_DIR");
-    REQUIRE (directory != nullptr);
+    const auto output = DevelopmentOutput::fromEnvironment();
+
+    {
+        // Before anything is rendered: all of the pictures can be written, or none is.
+        const auto check = output.checkNames ({ "editor.png", "editor-presets.png", "editor-mixer.png", "editor-advanced.png",
+                                                "editor-master.png", "editor-audition.png", "editor-audition-short.png" });
+        INFO (check.getErrorMessage());
+        REQUIRE (check.wasOk());
+    }
 
     juce::ScopedJuceInitialiser_GUI gui;
     TempStorage storage;
@@ -214,15 +224,13 @@ TEST_CASE ("Render the editor to PNG files", "[.snapshot]")
     REQUIRE (mixer.getBounds() == collapsed.getBounds());
     REQUIRE (expanded.getBounds() == collapsed.getBounds());
 
-    const auto save = [directory] (const juce::Image& image, const char* name)
+    const auto save = [&output] (const juce::Image& image, const char* name)
     {
-        const auto file = juce::File (directory).getChildFile (name);
-        file.deleteFile();
         INFO (name << ": " << image.getWidth() << " x " << image.getHeight());
         REQUIRE (image.isValid());
-        juce::FileOutputStream stream (file);
-        REQUIRE (stream.openedOk());
-        REQUIRE (juce::PNGImageFormat().writeImageToStream (image, stream));
+        const auto written = output.writePng (name, image);
+        INFO (written.getErrorMessage());
+        REQUIRE (written.wasOk());
     };
 
     save (collapsed, "editor.png");

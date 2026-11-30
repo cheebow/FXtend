@@ -182,7 +182,6 @@ void FxEngine::noteOn (int sampleOffset, float velocity, const BlockTiming& timi
 void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const TransportState& transport)
 {
     const int numSamples = buffer.getNumSamples();
-    const int numChannels = buffer.getNumChannels();
 
     if (numSamples <= 0)
     {
@@ -190,8 +189,16 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
         return;
     }
 
-    if (mixBuffer.getNumSamples() < numSamples)
-        mixBuffer.setSize (3, numSamples, false, false, true);   // host exceeded its promised block size
+    // The working memory is as long as prepare() made it. A host that sends a
+    // longer block than it promised gets it rendered in pieces of that length.
+    const int capacity = mixBuffer.getNumSamples();
+
+    if (capacity <= 0)
+    {
+        buffer.clear();         // never prepared: nothing to render with
+        sampleSources = {};
+        return;
+    }
 
     clock.setManualBpm (settings.manualBpm);
     const BlockTiming timing = clock.beginBlock (transport, numSamples);
@@ -217,6 +224,9 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
     const bool stopped = ! timing.hostSynced;
     const auto whenStopped = stopped ? settings.stoppedNotes : StoppedNotes::full;
 
+    // Every event is placed on the whole block's timeline here, before any
+    // audio is made: a voice remembers the sample it starts or is released at
+    // and counts down to it through the pieces rendered below.
     for (const auto event : midi)
     {
         const int offset = std::clamp (event.samplePosition, 0, numSamples - 1);
@@ -244,27 +254,13 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
     float* left = mixBuffer.getWritePointer (0);
     float* right = mixBuffer.getWritePointer (1);
     float* bodyGate = mixBuffer.getWritePointer (2);
-    juce::FloatVectorOperations::clear (left, numSamples);
-    juce::FloatVectorOperations::clear (right, numSamples);
-    juce::FloatVectorOperations::clear (bodyGate, numSamples);
 
     effectivePatch = applyMacros (patch);
 
     bool voicesSounding = false;
 
-    for (auto& voice : voices)
-    {
+    for (const auto& voice : voices)
         voicesSounding = voicesSounding || voice.isActive();
-        voice.render (left, right, bodyGate, numSamples, timing, effectivePatch, sampleSources);
-    }
-
-    sampleSources = {};      // never keep pointers beyond the call they were given for
-
-    int active = 0;
-
-    for (auto& voice : voices)
-        if (voice.isActive())
-            ++active;
 
     // Master section. It is skipped entirely while nothing sounds, and its
     // delay/reverb memory is wiped when the sound has ended, so a Strict FX
@@ -277,25 +273,50 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
         quietSeconds = 0.0;
     }
 
-    if (outputActive)
-        masterFx.process (left, right, numSamples, effectivePatch.master, effectivePatch.masterGainDb,
-                          timing.bpm, bodyGate, strict);
-
     float peakLeft = 0.0f, peakRight = 0.0f;
 
-    for (int n = 0; n < numSamples; ++n)
+    for (int start = 0; start < numSamples; start += capacity)
     {
-        peakLeft = std::max (peakLeft, std::abs (left[n]));
-        peakRight = std::max (peakRight, std::abs (right[n]));
+        const int count = std::min (capacity, numSamples - start);
 
-        if (++status.scopeCounter >= EngineStatus::scopeDecimation)
+        juce::FloatVectorOperations::clear (left, count);
+        juce::FloatVectorOperations::clear (right, count);
+        juce::FloatVectorOperations::clear (bodyGate, count);
+
+        BlockTiming piece = timing;
+        piece.sampleOffset = start;
+
+        for (auto& voice : voices)
+            voice.render (left, right, bodyGate, count, piece, effectivePatch, sampleSources);
+
+        if (outputActive)
+            masterFx.process (left, right, count, effectivePatch.master, effectivePatch.masterGainDb,
+                              timing.bpm, bodyGate, strict);
+
+        for (int n = 0; n < count; ++n)
         {
-            status.scopeCounter = 0;
-            status.scopeLeft[(size_t) status.scopeWrite].store (left[n], std::memory_order_relaxed);
-            status.scopeRight[(size_t) status.scopeWrite].store (right[n], std::memory_order_relaxed);
-            status.scopeWrite = (status.scopeWrite + 1) % EngineStatus::scopeSize;
+            peakLeft = std::max (peakLeft, std::abs (left[n]));
+            peakRight = std::max (peakRight, std::abs (right[n]));
+
+            if (++status.scopeCounter >= EngineStatus::scopeDecimation)
+            {
+                status.scopeCounter = 0;
+                status.scopeLeft[(size_t) status.scopeWrite].store (left[n], std::memory_order_relaxed);
+                status.scopeRight[(size_t) status.scopeWrite].store (right[n], std::memory_order_relaxed);
+                status.scopeWrite = (status.scopeWrite + 1) % EngineStatus::scopeSize;
+            }
         }
+
+        writeOutput (buffer, start, count, left, right);
     }
+
+    sampleSources = {};      // never keep pointers beyond the call they were given for
+
+    int active = 0;
+
+    for (auto& voice : voices)
+        if (voice.isActive())
+            ++active;
 
     if (outputActive && active == 0)
     {
@@ -313,29 +334,27 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
         }
     }
 
-    writeOutput (buffer, left, right);
     publishStatus (timing, active, peakLeft, peakRight);
 }
 
-void FxEngine::writeOutput (juce::AudioBuffer<float>& buffer, const float* left, const float* right) const noexcept
+void FxEngine::writeOutput (juce::AudioBuffer<float>& buffer, int start, int numSamples, const float* left, const float* right) noexcept
 {
-    const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
 
     if (numChannels == 1)
     {
-        float* out = buffer.getWritePointer (0);
+        float* out = buffer.getWritePointer (0) + start;
 
         for (int n = 0; n < numSamples; ++n)
             out[n] = 0.5f * (left[n] + right[n]);
     }
     else
     {
-        buffer.copyFrom (0, 0, left, numSamples);
-        buffer.copyFrom (1, 0, right, numSamples);
+        buffer.copyFrom (0, start, left, numSamples);
+        buffer.copyFrom (1, start, right, numSamples);
 
         for (int channel = 2; channel < numChannels; ++channel)
-            buffer.clear (channel, 0, numSamples);
+            buffer.clear (channel, start, numSamples);
     }
 }
 
