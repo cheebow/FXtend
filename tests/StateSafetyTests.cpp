@@ -955,6 +955,29 @@ TEST_CASE ("JSON with numbers a parser would overflow on is recognised before it
     }
 }
 
+TEST_CASE ("JSON strings end with the kind of quote that opened them, so no number hides behind a quote", "[statesafety][numbers]")
+{
+    // JUCE's JSON parser reads '...' as a string too. A double quote inside
+    // single quotes does not open a string: what follows is outside one.
+    for (const char* json : { R"({ "name": '"', "x": 1e99999999999 })", R"({ 'name': 'a " b', "x": 12345678901234567890 })",
+                              R"({ "name": "it's", "x": 1e99999 })",                       // a single quote inside double quotes
+                              R"({ "a": 'it\'s "x"', "x": -1E+123456 })",                    // an escaped single quote
+                              R"({ "a": "say \"hi\" 'x", 'b': '\\', "x": 99999999999999999999 })", R"(['"', '"', 1e55555])" })
+    {
+        INFO (json);
+        REQUIRE (jsonHasUnsafeNumber (json));
+    }
+
+    // What is inside a string is not a number, whichever quote it has.
+    for (const char* json : { R"({ "name": '1e99999999999', "id": '12345678901234567890123' })", R"({ "name": '" 1e99999999999 "', "v": 1 })",
+                              R"({ "name": "' 1e99999999999 '", "v": 1 })", R"({ "name": 'a \' 12345678901234567890 \\', "v": 1.5e10 })",
+                              R"({ "a": "x\\", "b": '"', "c": "'", "d": 123456789012345678 })" })
+    {
+        INFO (json);
+        REQUIRE_FALSE (jsonHasUnsafeNumber (json));
+    }
+}
+
 TEST_CASE ("Presets with values that are not numbers load without NaN, and the sound can be saved and restored", "[statesafety][preset][numbers]")
 {
     // R-4. A preset (or package) edited by hand, or damaged.
@@ -1024,6 +1047,26 @@ TEST_CASE ("Presets with values that are not numbers load without NaN, and the s
             REQUIRE (result.failed());
             REQUIRE (result.getErrorMessage().contains ("out of range"));
             REQUIRE (loaded.name == "untouched");
+        }
+
+        // Hidden behind a single-quoted string with a double quote in it: refused all the same.
+        for (const auto& bad : { json.replace ("\"masterGainDb\":", "\"note\": '\"', \"masterGainDb\": 1e123456, \"was\":"),
+                                 json.replace ("\"masterGainDb\":", "\"note\": 'it\\'s \"', \"big\": 99999999999999999999, \"masterGainDb\":") })
+        {
+            PresetData loaded;
+            loaded.name = "untouched";
+            const auto result = PresetSerializer::fromJson (bad, loaded);
+            REQUIRE (result.failed());
+            REQUIRE (result.getErrorMessage().contains ("out of range"));
+            REQUIRE (loaded.name == "untouched");
+        }
+
+        // An ordinary preset with such a string in it is read as ever.
+        {
+            PresetData loaded;
+            REQUIRE (PresetSerializer::fromJson (json.replace ("\"masterGainDb\":", "\"note\": 'a \" b', \"masterGainDb\":"), loaded).wasOk());
+            REQUIRE (loaded.patch.macros == original.patch.macros);
+            REQUIRE (loaded.patch.synth[0].ampPoints == original.patch.synth[0].ampPoints);
         }
 
         // A file like that in the preset folder is simply not a preset: not listed, not loaded.

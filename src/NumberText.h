@@ -33,7 +33,9 @@ std::optional<int> parseInteger (std::string_view text);
     The unit is compared without regard to case. Anything else gives nothing. */
 std::optional<float> parseValueText (std::string_view text, std::string_view unit);
 
-/** JSON text: true when a number in it (outside the strings) is one that a
+/** JSON text: true when a number in it (outside the strings - which JUCE's
+    parser lets be '...' as well as "...", each ending with the quote that
+    opened it) is one that a
     number parser adding digits up in an int or a 64-bit integer cannot read
     without overflowing - an exponent of more than four digits (leading zeros
     not counted; no double has one), or a run of more than 18 digits without a

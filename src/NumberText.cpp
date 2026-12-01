@@ -170,25 +170,28 @@ std::optional<float> parseValueText (std::string_view text, std::string_view uni
 
 bool jsonHasUnsafeNumber (std::string_view text) noexcept
 {
-    bool inString = false;
+    // JUCE's JSON parser reads '...' as a string as well as "...". A string
+    // ends with the kind of quote that opened it; the other kind is just a
+    // character in it. 0: outside a string.
+    char quote = 0;
 
     for (size_t i = 0; i < text.size(); ++i)
     {
         const char c = text[i];
 
-        if (inString)
+        if (quote != 0)
         {
             if (c == '\\')
                 ++i;                    // the escaped character does not end the string
-            else if (c == '"')
-                inString = false;
+            else if (c == quote)
+                quote = 0;
 
             continue;
         }
 
-        if (c == '"')
+        if (c == '"' || c == '\'')
         {
-            inString = true;
+            quote = c;
             continue;
         }
 
