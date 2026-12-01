@@ -40,5 +40,5 @@
 ## そのほか
 
 - 検証用のビルドと証跡は、Git 管理外の `build-qa/` に置く（`.gitignore` の `build-*/`）。
-- 依存ライブラリは、既存の `build/_deps` のソースを `FETCHCONTENT_SOURCE_DIR_JUCE` / `_RUBBERBAND` / `_CATCH2` と `FETCHCONTENT_FULLY_DISCONNECTED=ON` で参照する（取得し直さない）。
+- 依存ライブラリのソースが手元にあれば（`build-dist/_deps` の `juce-src` と `rubberband-src`）、`FETCHCONTENT_SOURCE_DIR_JUCE` / `_RUBBERBAND` で参照して、取得し直さない。Catch2 は手元になく、テストをビルドするときに取得される。
 - テストの一時フォルダーは `FXTEND_TEST_TEMP_DIR` で変えられる。
