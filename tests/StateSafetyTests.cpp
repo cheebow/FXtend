@@ -377,6 +377,145 @@ TEST_CASE ("What is not damage is still accepted, as before", "[statesafety]")
     }
 }
 
+namespace
+{
+    // The 0.1.0 fixtures were recorded on arm64. Built for x86_64 (Intel Macs,
+    // and Rosetta 2), two lines come out differently, and only these two are
+    // allowed there; arm64 still has to match every bit and every character
+    // (CheebowAudioKit docs/FXTEND_RELEASE_CANDIDATE_REPORT.md section 4.2,
+    // docs/FXTEND_POSTINSTALL_REPORT.md section 1):
+    //  - s2_baseHz: JUCE's range conversion rounds the normalised value one unit
+    //    in the last place differently (3eb16cf3 instead of 3eb16cf4: 55.0 Hz
+    //    either way).
+    //  - s1_level: the same bits (0 dB), shown as "0.00" instead of "-0.00".
+   #if defined (__x86_64__)
+    constexpr bool allowKnownX86Rounding = true;
+   #else
+    constexpr bool allowKnownX86Rounding = false;
+   #endif
+
+    /** Whether two describeSound() lines are s1_level with the same bits, one shown as "-0.00" and the other as "0.00". */
+    bool isKnownX86ZeroSign (const juce::String& actual, const juce::String& expected)
+    {
+        const juce::String prefix = "s1_level = ";
+
+        if (! actual.startsWith (prefix) || ! expected.startsWith (prefix))
+            return false;
+
+        const auto a = actual.substring (prefix.length());
+        const auto e = expected.substring (prefix.length());
+
+        if (a.length() < 10 || e.length() < 10 || a[8] != ' ' || e[8] != ' ' || a.substring (0, 8) != e.substring (0, 8))
+            return false;
+
+        const auto aText = a.substring (9), eText = e.substring (9);
+        return (aText == "0.00" && eText == "-0.00") || (aText == "-0.00" && eText == "0.00");
+    }
+
+    /** Whether two describeSound() lines are s2_baseHz with float bits one apart and the same text. */
+    bool isKnownX86Rounding (const juce::String& actual, const juce::String& expected)
+    {
+        const juce::String prefix = juce::String ("s2_baseHz") + " = ";
+
+        if (! actual.startsWith (prefix) || ! expected.startsWith (prefix))
+            return false;
+
+        const auto a = actual.substring (prefix.length());
+        const auto e = expected.substring (prefix.length());
+
+        // "<8 hex digits> <text>": the text has to be the same, only the bits may move.
+        if (a.length() < 10 || e.length() < 10 || a[8] != ' ' || e[8] != ' ' || a.substring (9) != e.substring (9))
+            return false;
+
+        const auto aHex = a.substring (0, 8), eHex = e.substring (0, 8);
+
+        if (! aHex.containsOnly ("0123456789abcdef") || ! eHex.containsOnly ("0123456789abcdef"))
+            return false;
+
+        const auto aBits = (juce::int64) (juce::uint32) aHex.getHexValue32();
+        const auto eBits = (juce::int64) (juce::uint32) eHex.getHexValue32();
+        return std::abs (aBits - eBits) == 1;
+    }
+
+    /** Every line that differs, in order. Lines are compared exactly, except the
+        two known x86_64 differences when allowRounding is set. */
+    juce::StringArray soundDifferences (const juce::StringArray& actual, const juce::StringArray& expected, bool allowRounding)
+    {
+        juce::StringArray out;
+
+        if (actual.size() != expected.size())
+            out.add (juce::String (actual.size()) + " lines instead of " + juce::String (expected.size()));
+
+        for (int line = 0; line < std::min (actual.size(), expected.size()); ++line)
+            if (actual[line] != expected[line]
+                && ! (allowRounding && (isKnownX86Rounding (actual[line], expected[line]) || isKnownX86ZeroSign (actual[line], expected[line]))))
+                out.add ("line " + juce::String (line + 1) + ": \"" + actual[line] + "\" instead of \"" + expected[line] + "\"");
+
+        return out;
+    }
+}
+
+TEST_CASE ("The 0.1.0 state comparison allows only the known x86_64 differences", "[statesafety][compatibility]")
+{
+    const juce::String base = juce::String ("s2_baseHz") + " = ";
+    const juce::StringArray expected { "preset name: Test", "masterGain = 3f2aaaab 0.00", base + "3eb16cf4 55.0", "curve 0/0: 00000000 3f800000",
+                                       "s1_level = 3f000000 -0.00" };
+
+    const auto with = [&] (int line, const juce::String& text)
+    {
+        auto copy = expected;
+        copy.set (line, text);
+        return copy;
+    };
+
+    // The same lines: nothing, in both modes.
+    REQUIRE (soundDifferences (expected, expected, false).isEmpty());
+    REQUIRE (soundDifferences (expected, expected, true).isEmpty());
+
+    // The observed x86_64 difference: allowed only in the x86_64 mode, in either direction.
+    REQUIRE (soundDifferences (with (2, base + "3eb16cf3 55.0"), expected, true).isEmpty());
+    REQUIRE (soundDifferences (with (2, base + "3eb16cf5 55.0"), expected, true).isEmpty());
+    REQUIRE (soundDifferences (with (2, base + "3eb16cf3 55.0"), expected, false).size() == 1);
+
+    // Out of range, or anything else about the line: found.
+    REQUIRE (soundDifferences (with (2, base + "3eb16cf2 55.0"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (2, base + "3eb16d04 55.0"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (2, base + "3eb16cf3 55.1"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (2, base + "3eb16cf3 55.0 "), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (2, base + "3EB16CF3 55.0"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (2, base + "3eb16cf 55.0"), expected, true).size() == 1);
+
+    // One unit in the last place of any other parameter, or of a curve point: found.
+    REQUIRE (soundDifferences (with (1, "masterGain = 3f2aaaac 0.00"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (3, "curve 0/0: 00000000 3f800001"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (2, juce::String ("s2_baseHz") + "x = 3eb16cf3 55.0"), expected, true).size() == 1);
+
+    // A missing or added line: found, and the lines still compared are reported too.
+    auto shorter = expected;
+    shorter.remove (shorter.size() - 1);
+    REQUIRE (soundDifferences (shorter, expected, true).size() == 1);
+    auto longer = expected;
+    longer.add ("sample 0: id= file= name= loaded=0 missing=0");
+    REQUIRE (soundDifferences (longer, expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (1, "masterGain = 3f2aaaac 0.00"), longer, true).size() == 2);
+
+    // s1_level: only the sign of a zero, with the same bits, and only in the x86_64 mode.
+    REQUIRE (soundDifferences (with (4, "s1_level = 3f000000 0.00"), expected, true).isEmpty());
+    REQUIRE (soundDifferences (with (4, "s1_level = 3f000000 0.00"), expected, false).size() == 1);
+    REQUIRE (soundDifferences (with (4, "s1_level = 3f000001 0.00"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (4, "s1_level = 3f000001 -0.00"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (4, "s1_level = 3f000000 0.01"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (4, "s1_level = 3f000000 -0.01"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (4, "s1_level = 3f000000 +0.00"), expected, true).size() == 1);
+    REQUIRE (soundDifferences (with (4, "s2_level = 3f000000 0.00"), with (4, "s2_level = 3f000000 -0.00"), true).size() == 1);
+    REQUIRE (soundDifferences (with (1, "masterGain = 3f2aaaab -0.00"), expected, true).size() == 1);
+
+    // Several differences are all reported, not only the first.
+    auto several = with (1, "masterGain = 3f2aaaac 0.00");
+    several.set (3, "curve 0/0: 00000000 3f800001");
+    REQUIRE (soundDifferences (several, expected, true).size() == 2);
+}
+
 TEST_CASE ("States saved by FXtend 0.1.0 restore to exactly what 0.1.0 made of them", "[statesafety][compatibility]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -418,10 +557,10 @@ TEST_CASE ("States saved by FXtend 0.1.0 restore to exactly what 0.1.0 made of t
             if (actual[line].startsWith (juce::String (ParamIDs::stoppedNotes) + " "))
                 actual.remove (line);
 
-        REQUIRE (actual.size() == expected.size());
-
-        for (int line = 0; line < expected.size(); ++line)
-            REQUIRE (actual[line] == expected[line]);
+        // Every line, also after a difference, so that a failure lists them all.
+        const auto differences = soundDifferences (actual, expected, allowKnownX86Rounding);
+        INFO (differences.joinIntoString ("\n"));
+        REQUIRE (differences.isEmpty());
 
         REQUIRE (processor.getCurrentSettings().stoppedNotes == stoppedBefore);
 

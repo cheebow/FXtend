@@ -9,11 +9,15 @@
 #include <chrono>
 #include <cstdlib>
 #include <iterator>
+#include <memory>
 #include <new>
+#include <thread>
 #include <vector>
 
+#include <pthread.h>
+
 // ---------------------------------------------------------------------------
-// Counts what the current thread does to the heap while `watching` is set.
+// Counts what the watched thread does to the heap while an AllocationWatch is alive.
 //
 // Two nets, because either alone has a hole:
 //  - operator new is replaced for the whole test program. That works under the
@@ -26,6 +30,14 @@
 //    which is the case and says so, instead of passing blindly.
 //
 // Not seen by either: locks, system calls, memory mapped directly.
+//
+// Which thread is watched is kept in an atomic and compared with pthread_self(),
+// not in a thread_local: the hook runs on every thread of the process, and the
+// first touch of a thread_local on a thread can itself allocate (dyld's
+// _tlv_get_addr calls calloc), which calls the hook again. On x86_64 under
+// Rosetta 2 that recursion used the whole stack and the test run hung
+// (CheebowAudioKit docs/FXTEND_RELEASE_CANDIDATE_REPORT.md section 4.3).
+// pthread_self() reads the thread's own register and never allocates.
 // ---------------------------------------------------------------------------
 #if JUCE_MAC
 extern "C" void (*malloc_logger) (uint32_t type, uintptr_t arg1, uintptr_t arg2, uintptr_t arg3, uintptr_t result, uint32_t numHotFramesToSkip);
@@ -33,12 +45,20 @@ extern "C" void (*malloc_logger) (uint32_t type, uintptr_t arg1, uintptr_t arg2,
 
 namespace
 {
-    thread_local bool watching = false;
+    std::atomic<bool> watchingAThread { false };
+    std::atomic<pthread_t> watchedThread {};
     std::atomic<int> watchedAllocations { 0 };
+
+    /** Whether the calling thread is the watched one. Allocates nothing and touches no thread_local. */
+    bool onWatchedThread() noexcept
+    {
+        return watchingAThread.load (std::memory_order_acquire)
+            && pthread_equal (watchedThread.load (std::memory_order_relaxed), pthread_self()) != 0;
+    }
 
     void* allocate (std::size_t size)
     {
-        if (watching)
+        if (onWatchedThread())
             ++watchedAllocations;
 
         if (void* memory = std::malloc (size > 0 ? size : 1))
@@ -49,7 +69,7 @@ namespace
 
     void* allocateAligned (std::size_t size, std::align_val_t alignment)
     {
-        if (watching)
+        if (onWatchedThread())
             ++watchedAllocations;
 
         void* memory = nullptr;
@@ -63,17 +83,18 @@ namespace
    #if JUCE_MAC
     void countHeapEvent (uint32_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32_t)
     {
-        if (watching)
+        if (onWatchedThread())
             ++watchedAllocations;
     }
    #endif
 
-    /** While one of these is alive, everything this thread does to the heap is counted. */
+    /** While one of these is alive, everything the thread that made it does to the
+        heap is counted; what other threads do is not. One at a time. */
     struct AllocationWatch
     {
         AllocationWatch()
         {
-            watching = false;       // touch the thread-local before the hook can run
+            watchingAThread.store (false, std::memory_order_release);
             watchedAllocations = 0;
 
            #if JUCE_MAC
@@ -81,12 +102,13 @@ namespace
             malloc_logger = countHeapEvent;
            #endif
 
-            watching = true;
+            watchedThread.store (pthread_self(), std::memory_order_relaxed);
+            watchingAThread.store (true, std::memory_order_release);
         }
 
         ~AllocationWatch()
         {
-            watching = false;
+            watchingAThread.store (false, std::memory_order_release);
 
            #if JUCE_MAC
             malloc_logger = previous;
@@ -209,6 +231,86 @@ TEST_CASE ("The allocation watch also notices malloc and free called directly", 
     }
 
     REQUIRE (AllocationWatch::count() == 0);
+}
+
+TEST_CASE ("The allocation watch counts only its own thread, also while new threads first use the heap", "[realtime]")
+{
+    // What the watched thread does here, the same every time.
+    const auto ownHeapWork = []
+    {
+        void* volatile direct = std::malloc (64);
+        std::free (direct);
+        auto owned = std::make_unique<int[]> (8);
+        owned[0] = 1;
+    };
+
+    int alone = 0;
+    {
+        const AllocationWatch watch;
+        ownHeapWork();
+        alone = AllocationWatch::count();
+    }
+
+    // Threads whose first use of the heap, and of a thread_local, happens while
+    // the hook is installed: what used to recurse.
+    constexpr int numThreads = 8;
+    std::atomic<int> phase { 0 }, ready { 0 };
+    std::vector<std::thread> threads;
+    threads.reserve (numThreads);
+
+    for (int t = 0; t < numThreads; ++t)
+        threads.emplace_back ([&phase, &ready, t]
+        {
+            while (phase.load() == 0)
+                std::this_thread::yield();
+
+            thread_local std::vector<int> local;     // first touch on this thread
+            local.push_back (t);
+
+            for (int round = 0; phase.load() < 3; ++round)
+            {
+                void* volatile direct = std::calloc (4, 16 + (size_t) (round % 64));
+                direct = std::realloc (direct, 4096);
+                std::free (direct);
+                auto owned = std::make_unique<float[]> (32);
+                local.push_back ((int) owned[0]);
+                local.clear();
+
+                if (round == 50)
+                    ++ready;
+            }
+        });
+
+    int whileOthersStarted = -1, whileOthersAllocate = -1;
+
+    {
+        const AllocationWatch watch;
+        phase = 1;
+
+        while (ready.load() < numThreads)       // waits without touching the heap
+            std::this_thread::yield();
+
+        whileOthersStarted = AllocationWatch::count();
+    }
+
+    {
+        const AllocationWatch watch;
+        ownHeapWork();
+        whileOthersAllocate = AllocationWatch::count();
+    }
+
+    phase = 3;
+
+    for (auto& thread : threads)
+        thread.join();
+
+    INFO ("alone " << alone << ", while others started " << whileOthersStarted << ", while others allocate " << whileOthersAllocate);
+    REQUIRE (alone >= 1);                           // the negative control: an allocation is seen
+    REQUIRE (whileOthersStarted == 0);              // the other threads' heap use is not counted
+    REQUIRE (whileOthersAllocate == alone);         // and none of this thread's is missed
+
+    if (seesDirectHeapCalls())
+        REQUIRE (alone >= 3);                       // malloc and free through the hook, operator new
 }
 
 TEST_CASE ("The engine never allocates memory while processing", "[realtime]")
