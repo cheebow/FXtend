@@ -323,14 +323,14 @@
 
     <section id="requirements">
       <h2>動作環境</h2>
-      <p class="sub">現在のバージョンは 0.1.3 です。</p>
+      <p class="sub">現在のバージョンは 0.1.4 です。</p>
       <div class="card table-card">
         <table>
           <tr><th>OS</th><td>macOS 12 以降</td></tr>
-          <tr><th>CPU</th><td>Apple Silicon。Intel Mac でも動くように作っていますが、実機ではまだ試せていません。</td></tr>
+          <tr><th>CPU</th><td>Apple Silicon。Intel Mac でも動くように作っています（Apple Silicon の Rosetta 2 で自動テストしています）が、実機ではまだ試せていません。</td></tr>
           <tr><th>形式</th><td>VST3 / Audio Unit / スタンドアロンアプリ</td></tr>
           <tr><th>入出力</th><td>MIDI 入力、ステレオ出力</td></tr>
-          <tr><th>動作確認</th><td>Cubase、Fender Studio、Logic Pro で動作を確認しています。<code>auval</code> と pluginval（strictness 10）も、VST3・AU とも通っています。</td></tr>
+          <tr><th>動作確認</th><td>0.1.3 までは Cubase、Fender Studio、Logic Pro で動作を確認しています。0.1.4 は自動テストと <code>auval</code>、pluginval（strictness 10、VST3・AU）で検証しました。0.1.4 を実際の DAW で確認するのは、これからです。</td></tr>
           <tr><th>まだできないこと</th><td>Windows での利用、ノートの高さで音程やプリセットを変えること、DAW へ WAV を直接ドラッグすること</td></tr>
         </table>
       </div>
