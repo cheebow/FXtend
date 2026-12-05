@@ -1,0 +1,47 @@
+# Build and test (macOS). FXtend had no CI before (docs/KIT.md).
+#   - Configure: auto-copy OFF, passed as separate arguments (FXTEND_COPY_PLUGIN_AFTER_BUILD defaults to ON). The
+#     CheebowAudioKit SDK is fetched from its public repository at the commit pinned in CMakeLists.txt, and its
+#     SDK-MANIFEST.json and the SHA-256 of every file are checked (fxtend-kit-source.txt: kind=sdk)
+#   - Build: everything (AU / VST3 / Standalone, the tests)
+#   - Test: CTest (FXtendTests, and fxtend_no_test_hooks: the plug-in's binaries have no file-writing test hooks)
+#   - Configuration guards: scripts/test_cmake_guards.sh (what a distribution build accepts)
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Least privilege: read the repository only
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure (auto-copy OFF)
+        run: |
+          args=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF)
+          cmake -S . -B build-ci "${args[@]}"
+
+      - name: Check the configuration (auto-copy OFF, the pinned SDK)
+        # (bash's set -e does not stop on a command negated with "!", so these fail explicitly)
+        run: |
+          grep -qx 'FXTEND_COPY_PLUGIN_AFTER_BUILD:BOOL=OFF' build-ci/CMakeCache.txt
+          grep -qx 'JUCE_COPY_PLUGIN_AFTER_BUILD:BOOL=OFF' build-ci/CMakeCache.txt
+          if grep -rl -e 'copyDir.cmake' -e 'Audio/Plug-Ins' build-ci --include='*.make' --include='Makefile'; then echo "a plug-in copy step was generated"; exit 1; fi
+          cat build-ci/fxtend-kit-source.txt
+          grep -qx 'kind=sdk' build-ci/fxtend-kit-source.txt
+
+      - name: Build
+        run: cmake --build build-ci --parallel "$(sysctl -n hw.ncpu)"
+
+      - name: Test
+        run: ctest --test-dir build-ci --output-on-failure
+
+      - name: Configuration guards
+        run: scripts/test_cmake_guards.sh

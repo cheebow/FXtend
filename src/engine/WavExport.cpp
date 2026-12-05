@@ -88,7 +88,7 @@ juce::Result exportWav (RenderRequest request, const juce::File& target, const W
         // Read back what is on the disk before it is given its name.
         // (The WAV reader takes the stream on trust: one that could not be
         // opened must never reach it.)
-        auto input = fileFaults().failReadBack.load() ? nullptr : file.getTemporaryFile().createInputStream();
+        auto input = readBackFault().failReadBack.load() ? nullptr : file.getTemporaryFile().createInputStream();
 
         if (input == nullptr)
             return juce::Result::fail ("The audio could not be written (the file could not be read back).");
@@ -116,6 +116,7 @@ juce::Result describePublish (const PublishResult& result, const juce::File& tar
             return juce::Result::fail (target.getFileName() + " already exists and was not replaced. Choose another name, or choose the file again to replace it.");
 
         case PublishResult::Status::targetChanged:
+        case PublishResult::Status::unsupported:
         case PublishResult::Status::failed:
             break;
     }

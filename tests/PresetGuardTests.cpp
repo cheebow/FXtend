@@ -392,7 +392,7 @@ TEST_CASE ("A preset save that fails at any point leaves the preset folder exact
 
     // Another instance's temporary file, and one with the name this one would try first.
     REQUIRE (folder.getChildFile (".fxtend-0011223344556677.tmp").replaceWithText ("another instance, half way"));
-    REQUIRE (folder.getChildFile (".fxtend-collision.tmp").replaceWithText ("in the way"));
+    REQUIRE (folder.getChildFile (FileFaults::collisionName).replaceWithText ("in the way"));
     const auto before = folderContents (folder);
 
     const std::vector<std::pair<const char*, std::function<void()>>> everyFault {
@@ -427,7 +427,7 @@ TEST_CASE ("A preset save that fails at any point leaves the preset folder exact
     // and the file in the way is not touched.
     fileFaults().temporaryNameCollisions = 3;
     REQUIRE (manager.saveUser ("Keep", markedPreset (0.9f), replacing (first.revision)).status == Status::saved);
-    REQUIRE (folder.getChildFile (".fxtend-collision.tmp").loadFileAsString() == "in the way");
+    REQUIRE (folder.getChildFile (FileFaults::collisionName).loadFileAsString() == "in the way");
     REQUIRE (folder.getChildFile (".fxtend-0011223344556677.tmp").loadFileAsString() == "another instance, half way");
 }
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cheebow/audio/JsonSafety.h>
+
 #include <optional>
 #include <string>
 #include <string_view>
@@ -33,15 +35,13 @@ std::optional<int> parseInteger (std::string_view text);
     The unit is compared without regard to case. Anything else gives nothing. */
 std::optional<float> parseValueText (std::string_view text, std::string_view unit);
 
-/** JSON text: true when a number in it (outside the strings - which JUCE's
-    parser lets be '...' as well as "...", each ending with the quote that
-    opened it) is one that a
-    number parser adding digits up in an int or a 64-bit integer cannot read
-    without overflowing - an exponent of more than four digits (leading zeros
-    not counted; no double has one), or a run of more than 18 digits without a
-    '.' or an exponent. Such text is refused before it is parsed: the overflow
-    is undefined behaviour, not merely a wrong number. */
-bool jsonHasUnsafeNumber (std::string_view jsonText) noexcept;
+/** JSON text: true when a number in it (outside the strings) is one JUCE's JSON
+    parser cannot read without overflowing an integer - an exponent of more than
+    four digits, a run of 19 digits or more before the '.' or exponent, or a '-'
+    not followed by a digit. Such text is refused before it is parsed. This is the
+    CheebowAudioKit SDK's check (cheebow/audio/JsonSafety.h), taken from FXtend's;
+    the Kit added the '-' rule (its LEGACY-029; docs/DECISIONS.md). */
+using cheebow::audio::jsonHasUnsafeNumber;
 
 /** The value with this many significant digits, without trailing zeros and
     in exponent form where that is shorter: "0.25", "1", "1e-10". Nine digits

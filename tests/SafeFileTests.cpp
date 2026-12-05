@@ -3,6 +3,7 @@
 // SafeFileWriter; these tests make every step of it fail and check what is
 // left on the disk, byte for byte.
 #include "FileTestSupport.h"
+#include "NumberText.h"
 #include "TestHost.h"
 #include "engine/FxTemplates.h"
 #include "engine/WavExport.h"
@@ -12,7 +13,10 @@
 
 #include <atomic>
 #include <cerrno>
+#include <memory>
 #include <thread>
+#include <sys/file.h>
+#include <unistd.h>
 
 using namespace fxtend;
 using namespace fxtest;
@@ -179,7 +183,7 @@ TEST_CASE ("A temporary name that is taken is never opened, emptied or removed",
     const auto target = storage.root.getChildFile ("out.txt");
 
     // Somebody's file has the very name the writer wants to use first.
-    const auto taken = storage.root.getChildFile (".fxtend-collision.tmp");
+    const auto taken = storage.root.getChildFile (FileFaults::collisionName);
     REQUIRE (taken.replaceWithText ("another instance is half way through this"));
 
     SECTION ("Another name is used")
@@ -759,7 +763,7 @@ TEST_CASE ("On a disk like exFAT a reserved name is only filled if it is still t
         {
             SafeFileWriter writer (target);
             REQUIRE (writeText (writer, "mine"));
-            REQUIRE (writer.publishAsNew().status == PublishResult::Status::failed);
+            REQUIRE (writer.publishAsNew().status == PublishResult::Status::targetExists);   // another file has the name now (0.1.4 said failed; docs/KIT.md)
         }
 
         REQUIRE (target.loadFileAsString() == "somebody else's file");      // not replaced, and not removed afterwards
@@ -779,7 +783,7 @@ TEST_CASE ("On a disk like exFAT a reserved name is only filled if it is still t
         {
             SafeFileWriter writer (target);
             REQUIRE (writeText (writer, "mine"));
-            REQUIRE (writer.publishAsNew().status == PublishResult::Status::failed);
+            REQUIRE (writer.publishAsNew().status == PublishResult::Status::targetExists);   // another file has the name now (0.1.4 said failed; docs/KIT.md)
         }
 
         REQUIRE (target.existsAsFile());
@@ -809,7 +813,7 @@ TEST_CASE ("On a disk like exFAT a reserved name is only filled if it is still t
         {
             SafeFileWriter writer (target);
             REQUIRE (writeText (writer, "mine"));
-            REQUIRE (writer.publishAsNew().status == PublishResult::Status::failed);
+            REQUIRE (writer.publishAsNew().status == PublishResult::Status::targetExists);   // another file has the name now (0.1.4 said failed; docs/KIT.md)
         }
 
         REQUIRE (target.loadFileAsString() == "written by something else");
@@ -849,7 +853,9 @@ TEST_CASE ("On a disk like exFAT a reserved name is only filled if it is still t
         REQUIRE (secondResult.wasOk());
         REQUIRE (secondRef.id == firstRef.id);
         REQUIRE (SampleManager::hashFile (first.getManagedFile (firstRef)) == firstRef.id);
-        REQUIRE (samples.getNumberOfChildFiles (juce::File::findFiles) == 1);
+        // the one sample, and - on such a disk only - the folder's lock file, taken to reserve the name (docs/KIT.md)
+        REQUIRE (samples.getNumberOfChildFiles (juce::File::findFiles, "*.wav") == 1);
+        REQUIRE (samples.getChildFile (".lock").existsAsFile());
     }
 
     SECTION ("A whole export and a whole import work this way too")
@@ -931,4 +937,117 @@ TEST_CASE ("Which files the user has to be asked about again before they are rep
 
     // The very file, but it appeared or changed only just now - perhaps after the dialog looked.
     REQUIRE (needsExplicitReplaceQuestion (withExtension, withExtension, juce::Time::getCurrentTime()));
+}
+
+//==============================================================================
+// On the CheebowAudioKit SDK's Core (docs/KIT.md): what has to stay as it was in 0.1.4.
+
+TEST_CASE ("The folder lock is 0.1.4's: the file .lock, a wait of 3 seconds for an older FXtend that holds it, and the same message", "[safefile][kit]")
+{
+    const FaultGuard faults;
+    TempStorage storage;
+
+    // 0.1.4's lock: ".lock" in the folder, opened and flock'ed - another open file, so it collides inside one process too
+    const int old = ::open (storage.root.getChildFile (".lock").getFullPathName().toRawUTF8(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    REQUIRE (old >= 0);
+    REQUIRE (::flock (old, LOCK_EX | LOCK_NB) == 0);
+
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    {
+        const FolderLock lock (storage.root, "The preset folder");
+        REQUIRE_FALSE (lock.held);
+        REQUIRE (lock.reason == "The preset folder is in use by another FXtend; nothing was changed. Please try again.");
+    }
+    REQUIRE (juce::Time::getMillisecondCounterHiRes() - start >= 2900.0);
+    ::close (old);
+
+    // and the other way round: while this version holds it, 0.1.4 cannot have it
+    const FolderLock lock (storage.root, "The preset folder");
+    REQUIRE (lock.held);
+    const int later = ::open (storage.root.getChildFile (".lock").getFullPathName().toRawUTF8(), O_RDWR | O_CLOEXEC);
+    REQUIRE (later >= 0);
+    REQUIRE (::flock (later, LOCK_EX | LOCK_NB) != 0);
+    ::close (later);
+
+    // The same thread asking again is refused at once, with 0.1.4's message (0.1.4 waited the 3 seconds first)
+    const auto again = juce::Time::getMillisecondCounterHiRes();
+    const FolderLock second (storage.root, "The preset folder");
+    REQUIRE_FALSE (second.held);
+    REQUIRE (second.reason == "The preset folder is in use by another FXtend; nothing was changed. Please try again.");
+    REQUIRE (juce::Time::getMillisecondCounterHiRes() - again < 1000.0);
+}
+
+TEST_CASE ("The temporary file is named as in 0.1.4 (.fxtend-<hex>.tmp), next to the target, and is gone afterwards", "[safefile][kit]")
+{
+    TempStorage storage;
+    const auto target = storage.root.getChildFile ("out.txt");
+    SafeFileWriter writer (target);
+    REQUIRE (writeText (writer, "x"));
+    const auto temporary = writer.getTemporaryFile();
+    REQUIRE (temporary.getParentDirectory() == storage.root);
+    REQUIRE (temporary.getFileName().startsWith (".fxtend-"));
+    REQUIRE (temporary.getFileName().endsWith (".tmp"));
+    REQUIRE (temporary.getFileName().length() == juce::String (".fxtend-").length() + 16 + 4);
+    REQUIRE (writer.publishAsNew().wasOk());
+    REQUIRE_FALSE (temporary.exists());
+    REQUIRE (countTemporaryFiles (storage.root) == 0);
+}
+
+TEST_CASE ("On a disk like exFAT an export reserves the name only under the lock of the folder it goes into (K-3)", "[safefile][kit]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const FaultGuard faults;
+    TempStorage storage;
+    const auto folder = storage.root.getChildFile ("Exports");
+    REQUIRE (folder.createDirectory().wasOk());
+    const auto target = folder.getChildFile ("Riser.wav");
+
+    SECTION ("On a disk that creates a file in one step, no lock is taken (nothing new in the folder)")
+    {
+        REQUIRE (exportWav (shortRequest(), target, {}).wasOk());
+        REQUIRE_FALSE (folder.getChildFile (".lock").exists());
+    }
+
+    SECTION ("On such a disk the export takes the folder's lock, then reserves the name, as 0.1.4 wrote the file")
+    {
+        likeExFat();
+        bool lockedWhileReserving = false;
+        fileFaults().beforeFinalRename = [&] { lockedWhileReserving = cheebow::audio::files::thisThreadHoldsFolderLockOver (target.getFullPathName().toStdString()); };
+        REQUIRE (exportWav (shortRequest(), target, {}).wasOk());
+        REQUIRE (lockedWhileReserving);
+        REQUIRE (wavLength (target) > 0);
+        REQUIRE (folder.getChildFile (".lock").existsAsFile());     // the one thing left in the folder besides the export
+        REQUIRE_FALSE (cheebow::audio::files::thisThreadHoldsFolderLockOver (target.getFullPathName().toStdString()));    // released
+    }
+
+    SECTION ("If that lock cannot be had, nothing is written and the reason is told")
+    {
+        likeExFat();
+        fileFaults().lockError = ENOTSUP;
+        const auto result = exportWav (shortRequest(), target, {});
+        REQUIRE (result.failed());
+        REQUIRE (result.getErrorMessage().contains ("disk without file locks"));
+        REQUIRE_FALSE (target.exists());
+        REQUIRE (countTemporaryFiles (folder) == 0);
+    }
+
+    SECTION ("Another FXtend holding the folder's lock is waited for, then the export goes on")
+    {
+        likeExFat();
+        std::unique_ptr<FolderLock> other;
+        std::thread ([&] { other = std::make_unique<FolderLock> (folder, "The folder"); }).join();
+        REQUIRE (other->held);
+        std::thread release ([&] { juce::Thread::sleep (300); other.reset(); });
+        REQUIRE (exportWav (shortRequest(), target, {}).wasOk());
+        release.join();
+        REQUIRE (wavLength (target) > 0);
+    }
+}
+
+TEST_CASE ("JSON text: a '-' not followed by a digit is refused before the parser (the Kit's check; 0.1.4 let it through)", "[safefile][kit]")
+{
+    REQUIRE (jsonHasUnsafeNumber (R"({ "a": -a123456789012345678 })"));
+    REQUIRE (jsonHasUnsafeNumber (R"({ "a": -.12345678901234567890 })"));
+    REQUIRE_FALSE (jsonHasUnsafeNumber (R"({ "a": -1.5, "b": "-a" })"));
+    REQUIRE_FALSE (jsonHasUnsafeNumber (R"({ "a": - 9 })"));
 }

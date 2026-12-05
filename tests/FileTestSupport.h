@@ -2,6 +2,7 @@
 
 #include "PluginTestSupport.h"
 #include "SafeFile.h"
+#include "SafeFileFaults.h"
 #include "preset/PresetManager.h"
 
 #include <juce_cryptography/juce_cryptography.h>

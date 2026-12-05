@@ -8,6 +8,7 @@ copy from. It is built with the following software:
 |---|---|---|---|
 | JUCE 9 | Plugin framework (VST3, Audio Unit, standalone app, user interface) | GNU AGPL v3.0 | https://github.com/juce-framework/JUCE |
 | Rubber Band Library 4 | Pitch-preserving time stretch of samples | GNU GPL v2 or later | https://github.com/breakfastquay/rubberband |
+| CheebowAudioKit SDK (by CHEEBOW, the author of FXtend) | Saving files without damaging existing ones, folder locks, checking the numbers in JSON text before it is parsed | GNU AGPL v3.0 or later | https://github.com/cheebow/CheebowAudioKit-SDK (the commit is pinned in `CMakeLists.txt`) |
 | Catch2 3 | Automated tests only; not part of the plugin | Boost Software License 1.0 | https://github.com/catchorg/Catch2 |
 
 JUCE includes further third-party code (among it the VST3 SDK by Steinberg

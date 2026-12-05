@@ -168,66 +168,6 @@ std::optional<float> parseValueText (std::string_view text, std::string_view uni
     return parseDecimalFloat (text.substr (0, length));
 }
 
-bool jsonHasUnsafeNumber (std::string_view text) noexcept
-{
-    // JUCE's JSON parser reads '...' as a string as well as "...". A string
-    // ends with the kind of quote that opened it; the other kind is just a
-    // character in it. 0: outside a string.
-    char quote = 0;
-
-    for (size_t i = 0; i < text.size(); ++i)
-    {
-        const char c = text[i];
-
-        if (quote != 0)
-        {
-            if (c == '\\')
-                ++i;                    // the escaped character does not end the string
-            else if (c == quote)
-                quote = 0;
-
-            continue;
-        }
-
-        if (c == '"' || c == '\'')
-        {
-            quote = c;
-            continue;
-        }
-
-        if (! isDigit (c))
-            continue;
-
-        // A run of digits: the whole part of a number, its fraction or its exponent.
-        size_t end = i;
-
-        while (end < text.size() && isDigit (text[end]))
-            ++end;
-
-        size_t significant = i;
-
-        while (significant < end && text[significant] == '0')
-            ++significant;
-
-        const size_t digits = end - significant;
-
-        // What stands before the run says which part it is.
-        size_t before = i;
-
-        if (before > 0 && (text[before - 1] == '+' || text[before - 1] == '-'))
-            --before;
-
-        const bool isExponent = before > 0 && (text[before - 1] == 'e' || text[before - 1] == 'E');
-        const bool isFraction = i > 0 && text[i - 1] == '.';
-
-        if (isExponent ? digits > 4 : (! isFraction && digits > 18))
-            return true;
-
-        i = end - 1;
-    }
-
-    return false;
-}
 
 std::string floatToText (float value, int significantDigits)
 {

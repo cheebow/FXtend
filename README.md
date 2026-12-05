@@ -81,7 +81,7 @@ DAW を止めたままピアノロールでノートを動かすと、そのた�
 
 ## ビルド
 
-Xcode と CMake 3.24 以降が必要です。JUCE 9、Rubber Band、Catch2 は、最初の `cmake` のときに自動でダウンロードされます。
+Xcode と CMake 3.25 以降が必要です。JUCE 9、Rubber Band、Catch2、[CheebowAudioKit SDK](https://github.com/cheebow/CheebowAudioKit-SDK)（ファイルの安全な保存とフォルダーのロック、JSON の数値の検査）は、最初の `cmake` のときに自動でダウンロードされます。SDK は `CMakeLists.txt` で固定したコミットを取得し、中身を確かめます。
 
 ```sh
 cmake -B build -G Xcode
@@ -166,6 +166,7 @@ FXtend は、GNU Affero General Public License v3.0（[`LICENSE`](LICENSE)）で
 
 - [JUCE](https://juce.com) 9 を、AGPLv3 の条件で使っています。
 - [Rubber Band Library](https://breakfastquay.com/rubberband/) を、GPL（v2 以降）の条件で使っています。
+- [CheebowAudioKit SDK](https://github.com/cheebow/CheebowAudioKit-SDK)（作者の共通部品）を、AGPLv3 以降の条件で使っています。
 
 どちらもビルドのときにダウンロードされるもので、このリポジトリには入っていません。インストーラに入れている表記は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) にあります。
 

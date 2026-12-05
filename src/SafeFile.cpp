@@ -1,104 +1,91 @@
 #include "SafeFile.h"
 
-#include <cerrno>
-#include <cstdio>
-#include <fcntl.h>
-#include <sys/file.h>
+#include <cstring>
 #include <sys/stat.h>
-#include <unistd.h>
 
 namespace fxtend
 {
+
+namespace kit = cheebow::audio::files;
 
 namespace
 {
     constexpr size_t bufferSize = 64 * 1024;
     constexpr int lockWaitMilliseconds = 3000;
+    constexpr const char* lockFileName = ".lock";
+    constexpr const char* temporaryPrefix = ".fxtend-";
 
-    const char* pathOf (const juce::File& file)     { return file.getFullPathName().toRawUTF8(); }
+    std::string pathOf (const juce::File& file)     { return file.getFullPathName().toStdString(); }
 
-    bool sameFile (const struct stat& a, const struct stat& b) noexcept
+    PublishResult cannotSave (const juce::File& target)
     {
-        return a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+        return { PublishResult::Status::failed, "The file could not be saved to " + target.getFullPathName() };
     }
 
-    FileStamp stampOf (const struct stat& info) noexcept
+    /** A new name for a file, given by `publish` (the Kit's publishAsNew or moveFileAsNew, asked for the cooperative
+        method). The Kit reserves the name (disks without a one-step "create if absent": exFAT, some network shares)
+        only when this thread holds the FolderLock of a folder that contains the target (K-3). A caller that holds
+        none (an export, a managed sample) gets that lock here - on the target's own folder, and only on such a disk -
+        and tries once more: as in 0.1.4 the file is written there, and other FXtends writing into that folder are
+        kept out. If the lock cannot be had, nothing is written. */
+    template <typename Publish>
+    kit::Result publishNewName (const juce::File& target, Publish&& publish, juce::String& lockReason)
     {
-        FileStamp stamp;
-        stamp.exists = true;
-        stamp.device = (juce::uint64) info.st_dev;
-        stamp.inode = (juce::uint64) info.st_ino;
-        stamp.size = (juce::int64) info.st_size;
-       #if JUCE_MAC || JUCE_IOS || JUCE_BSD
-        stamp.modifiedSeconds = (juce::int64) info.st_mtimespec.tv_sec;
-        stamp.modifiedNanoseconds = (juce::int64) info.st_mtimespec.tv_nsec;
-       #else
-        stamp.modifiedSeconds = (juce::int64) info.st_mtim.tv_sec;
-        stamp.modifiedNanoseconds = (juce::int64) info.st_mtim.tv_nsec;
-       #endif
-        return stamp;
-    }
+        auto r = publish();
 
-    /** Takes an exclusive flock without waiting for ever. Returns 0, or the errno
-        that stopped it (EWOULDBLOCK: someone else kept it for the whole wait). */
-    int lockExclusively (int handle, int waitMilliseconds)
-    {
-        const auto deadline = juce::Time::getMillisecondCounter() + (juce::uint32) juce::jmax (0, waitMilliseconds);
+        if (r.status != kit::Status::unsupported || kit::thisThreadHoldsFolderLockOver (pathOf (target)))
+            return r;
 
-        for (;;)
+        const FolderLock lock (target.getParentDirectory(), "The folder " + target.getParentDirectory().getFullPathName(), lockWaitMilliseconds);
+
+        if (! lock.held)
         {
-            int error = fileFaults().lockError.load();
-
-            if (error == 0)
-            {
-                if (::flock (handle, LOCK_EX | LOCK_NB) == 0)
-                    return 0;
-
-                error = errno;
-            }
-
-            if (error == EINTR)
-                continue;
-
-            if (error != EWOULDBLOCK || juce::Time::getMillisecondCounter() >= deadline)
-                return error;
-
-            juce::Thread::sleep (5);
+            lockReason = lock.reason;
+            return r;
         }
+
+        return publish();
     }
 
-    bool lockIsUnsupported (int error) noexcept
+    /** A new name (publishAsNew, moveFileAsNew), told as 0.1.4 told it. */
+    PublishResult toldAsNew (const kit::Result& r, const juce::File& target, const juce::String& lockReason = {})
     {
-        return error == ENOTSUP || error == EOPNOTSUPP;
+        using Status = PublishResult::Status;
+
+        if (lockReason.isNotEmpty())
+            return { Status::failed, lockReason };
+
+        switch (r.status)
+        {
+            case kit::Status::ok:
+                return { Status::ok, {} };
+
+            case kit::Status::targetExists:
+                return { Status::targetExists, "A file with this name already exists: " + target.getFullPathName() };
+
+            case kit::Status::unsupported:
+                // A disk without a one-step "create if absent", and no FolderLock over the file (Export): nothing is written
+                return { Status::unsupported, target.getFileName() + " was not created: this disk cannot create a new file without the risk "
+                                                                     "of replacing another one. Nothing was written." };
+
+            case kit::Status::targetChanged:
+            case kit::Status::lockTimeout:
+            case kit::Status::lockUnsupported:
+            case kit::Status::lockUnavailable:
+            case kit::Status::lockRecursive:
+            case kit::Status::ioError:
+                break;
+        }
+
+        return cannotSave (target);
     }
-}
-
-FileFaults& fileFaults()
-{
-    static FileFaults faults;
-    return faults;
-}
-
-void FileFaults::reset()
-{
-    failWriteAfterBytes = -1;
-    failSync = false;
-    failClose = false;
-    failRename = false;
-    temporaryNameCollisions = 0;
-    lockError = 0;
-    noExclusiveRename = false;
-    noHardLinks = false;
-    failReadBack = false;
-    failUnlinkAfterLink = false;
-    beforeFinalRename = nullptr;
 }
 
 bool needsExplicitReplaceQuestion (const juce::File& chosenInDialog, const juce::File& target, juce::Time now)
 {
     struct stat info;
 
-    if (::lstat (pathOf (target), &info) != 0)
+    if (::lstat (target.getFullPathName().toRawUTF8(), &info) != 0)
         return false;               // nothing there: nothing to ask about
 
     if (target != chosenInDialog)
@@ -117,12 +104,15 @@ bool needsExplicitReplaceQuestion (const juce::File& chosenInDialog, const juce:
 
 FileStamp FileStamp::of (const juce::File& file)
 {
-    struct stat info;
+    FileStamp stamp;
+    static_cast<kit::FileStamp&> (stamp) = kit::FileStamp::of (pathOf (file));
+    return stamp;
+}
 
-    if (::lstat (pathOf (file), &info) != 0)
-        return {};
-
-    return stampOf (info);
+ReadBackFault& readBackFault()
+{
+    static ReadBackFault fault;
+    return fault;
 }
 
 //==============================================================================
@@ -141,40 +131,18 @@ private:
     SafeFileWriter& owner;
 };
 
-SafeFileWriter::SafeFileWriter (const juce::File& targetToUse) : target (targetToUse)
+SafeFileWriter::SafeFileWriter (const juce::File& targetToUse)
+    : target (targetToUse), writer (pathOf (targetToUse), kit::WriterOptions { temporaryPrefix })
 {
-    const auto folder = target.getParentDirectory();
-    auto& faults = fileFaults();
-
-    // O_EXCL: a name that is taken - by another writer or by anything else -
-    // is never opened, truncated or removed; another name is tried instead.
-    for (int attempt = 0; attempt < 16 && handle < 0; ++attempt)
-    {
-        const auto name = attempt < faults.temporaryNameCollisions.load()
-                              ? juce::String (".fxtend-collision.tmp")
-                              : ".fxtend-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()) + ".tmp";
-
-        temporary = folder.getChildFile (name);
-        handle = ::open (pathOf (temporary), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-
-        if (handle < 0 && errno != EEXIST)
-            break;
-    }
-
-    if (handle < 0)
-        temporary = juce::File();
-    else
+    if (writer.isOpen())
         buffer.setSize (bufferSize);
 }
 
-SafeFileWriter::~SafeFileWriter()
-{
-    if (handle >= 0)
-        ::close (handle);
+SafeFileWriter::~SafeFileWriter() = default;    // the Kit removes its temporary file unless it was published
 
-    // Only ever this writer's own file. Once published it has another name.
-    if (temporary != juce::File() && ! published)
-        ::unlink (pathOf (temporary));
+bool SafeFileWriter::openedOk() const noexcept
+{
+    return writer.isOpen() || finishedOnce;
 }
 
 std::unique_ptr<juce::OutputStream> SafeFileWriter::createStream()
@@ -182,66 +150,25 @@ std::unique_ptr<juce::OutputStream> SafeFileWriter::createStream()
     return std::make_unique<Stream> (*this);
 }
 
-bool SafeFileWriter::writeAll (const void* data, size_t numBytes)
-{
-    if (failed || handle < 0)
-        return false;
-
-    const auto* bytes = static_cast<const char*> (data);
-    size_t done = 0;
-
-    while (done < numBytes)
-    {
-        size_t chunk = numBytes - done;
-
-        if (const auto limit = fileFaults().failWriteAfterBytes.load(); limit >= 0)
-        {
-            if (bytesWritten >= limit)
-            {
-                failed = true;
-                return false;
-            }
-
-            chunk = (size_t) juce::jmin<juce::int64> ((juce::int64) chunk, limit - bytesWritten);
-        }
-
-        const auto written = ::write (handle, bytes + done, chunk);
-
-        if (written < 0 && errno == EINTR)
-            continue;
-
-        if (written <= 0)
-        {
-            failed = true;
-            return false;
-        }
-
-        done += (size_t) written;
-        bytesWritten += (juce::int64) written;
-    }
-
-    return true;
-}
-
 bool SafeFileWriter::flushBuffer()
 {
     if (buffered == 0)
-        return ! failed;
+        return true;
 
     const size_t toWrite = buffered;
     buffered = 0;
-    return writeAll (buffer.getData(), toWrite);
+    return writer.write (buffer.getData(), toWrite);
 }
 
 bool SafeFileWriter::write (const void* data, size_t numBytes)
 {
-    if (failed || handle < 0)
+    if (! writer.isOpen())
         return false;
 
     position += (juce::int64) numBytes;
 
     if (numBytes >= bufferSize)
-        return flushBuffer() && writeAll (data, numBytes);
+        return flushBuffer() && writer.write (data, numBytes);
 
     if (buffered + numBytes > bufferSize && ! flushBuffer())
         return false;
@@ -253,14 +180,8 @@ bool SafeFileWriter::write (const void* data, size_t numBytes)
 
 bool SafeFileWriter::seek (juce::int64 newPosition)
 {
-    if (! flushBuffer() || handle < 0)
+    if (! flushBuffer() || ! writer.seek (newPosition))
         return false;
-
-    if (::lseek (handle, (off_t) newPosition, SEEK_SET) != (off_t) newPosition)
-    {
-        failed = true;
-        return false;
-    }
 
     position = newPosition;
     return true;
@@ -268,208 +189,104 @@ bool SafeFileWriter::seek (juce::int64 newPosition)
 
 juce::Result SafeFileWriter::finish()
 {
-    if (finished)
-        return failed ? juce::Result::fail ("The file could not be written.") : juce::Result::ok();
+    // As in 0.1.4: once finished, the reason is not repeated
+    const bool again = finishedOnce;
 
-    if (handle < 0)
+    if (! again)
+        flushBuffer();
+
+    const auto done = writer.finish();
+    finishedOnce = true;
+    finishFailed = ! done.ok();
+
+    if (done.ok())
+        return juce::Result::ok();
+
+    if (again)
+        return juce::Result::fail ("The file could not be written.");
+
+    if (done.stage == kit::Stage::createTemporary)
         return juce::Result::fail ("The file could not be created in " + target.getParentDirectory().getFullPathName());
 
-    flushBuffer();
-
-    // fsync is asked for the errors it reports (a full disk can show up only
-    // here), not as a promise about power cuts.
-    if (! failed && (fileFaults().failSync.load() || ::fsync (handle) != 0))
-        failed = true;
-
-    const int closed = ::close (handle);
-    handle = -1;
-    finished = true;
-
-    if (closed != 0 || fileFaults().failClose.load())
-        failed = true;
-
-    return failed ? juce::Result::fail ("The file could not be written (is the disk full?).") : juce::Result::ok();
+    return juce::Result::fail ("The file could not be written (is the disk full?).");
 }
 
-PublishResult SafeFileWriter::notReady() const
+juce::File SafeFileWriter::getTemporaryFile() const
 {
-    return { PublishResult::Status::failed, "The file could not be written." };
-}
-
-PublishResult moveFileAsNew (const juce::File& from, const juce::File& to)
-{
-    using Status = PublishResult::Status;
-    auto& faults = fileFaults();
-    const auto exists = [&to] { return PublishResult { Status::targetExists, "A file with this name already exists: " + to.getFullPathName() }; };
-    const auto cannot = [&to] { return PublishResult { Status::failed, "The file could not be saved to " + to.getFullPathName() }; };
-
-    if (faults.failRename.load())
-        return cannot();
-
-    const auto fromPath = from.getFullPathName();
-    const auto toPath = to.getFullPathName();
-
-    // 1. A rename that refuses to replace: one step, nothing is ever overwritten.
-   #if JUCE_MAC
-    if (! faults.noExclusiveRename.load())
-    {
-        if (::renamex_np (fromPath.toRawUTF8(), toPath.toRawUTF8(), RENAME_EXCL) == 0)
-            return { Status::ok, {} };
-
-        if (errno == EEXIST)
-            return exists();
-
-        if (errno != ENOTSUP && errno != EINVAL)
-            return cannot();
-    }
-   #endif
-
-    // 2. A second name for the file, which also fails if the name is taken.
-    if (! faults.noHardLinks.load())
-    {
-        if (::link (fromPath.toRawUTF8(), toPath.toRawUTF8()) == 0)
-        {
-            if (! faults.failUnlinkAfterLink.load() && ::unlink (fromPath.toRawUTF8()) == 0)
-                return { Status::ok, {} };
-
-            // The file now has both names. Take the new one away again so
-            // that what is reported - nothing was moved - is what is there.
-            if (::unlink (toPath.toRawUTF8()) == 0)
-                return cannot();
-
-            // Neither name can be removed: the file is under the new name
-            // (and still under the old one), and that is the truth to report.
-            return { Status::ok, {} };
-        }
-
-        if (errno == EEXIST)
-            return exists();
-
-        if (errno != ENOTSUP && errno != EOPNOTSUPP && errno != EPERM)
-            return cannot();
-    }
-
-    // 3. Disks with neither (exFAT, some network shares): take the name with
-    //    an empty file of our own - which fails if the name is taken - and
-    //    move the file onto that.
-    const int placeholder = ::open (toPath.toRawUTF8(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-
-    if (placeholder < 0)
-        return errno == EEXIST ? exists() : cannot();
-
-    // Is the name still our empty file? (Compared by the file itself, not by
-    // its name; and "empty" guards disks that number all empty files alike.)
-    const auto stillOurs = [placeholder, &toPath]
-    {
-        struct stat ours, named;
-        return ::fstat (placeholder, &ours) == 0 && ::lstat (toPath.toRawUTF8(), &named) == 0
-               && sameFile (ours, named) && named.st_size == 0 && ours.st_size == 0;
-    };
-
-    // Locked while it stands in for the real file: another FXtend that was
-    // told to replace "the file of this name" waits, and then finds another file.
-    // Where the disk has no locks, the check below is all there is.
-    const int lockError = ::flock (placeholder, LOCK_EX | LOCK_NB) == 0 ? 0 : errno;
-    bool moved = false;
-
-    if (lockError == 0 || lockIsUnsupported (lockError))
-    {
-        if (faults.beforeFinalRename)
-            faults.beforeFinalRename();
-
-        // Checked as late as possible. If something else has the name now, it
-        // is not ours to replace: stop, and leave it alone.
-        if (stillOurs())
-            moved = ::rename (fromPath.toRawUTF8(), toPath.toRawUTF8()) == 0;
-    }
-
-    // Nothing was moved: take the reserved name away again - but only if it
-    // still is our empty file. Whatever else is there stays.
-    if (! moved && stillOurs())
-        ::unlink (toPath.toRawUTF8());
-
-    ::close (placeholder);
-    return moved ? PublishResult { Status::ok, {} } : cannot();
+    return writer.temporaryPath().empty() ? juce::File() : juce::File (juce::String::fromUTF8 (writer.temporaryPath().c_str()));
 }
 
 PublishResult SafeFileWriter::publishAsNew()
 {
-    if (! finished || failed || published)
-        return notReady();
+    if (! finishedOnce || finishFailed || published)
+        return { PublishResult::Status::failed, "The file could not be written." };
 
-    auto result = moveFileAsNew (temporary, target);
+    juce::String lockReason;
+    const auto r = publishNewName (target, [this] { return writer.publishAsNew (kit::NewFileGuarantee::cooperative); }, lockReason);
+    const auto result = toldAsNew (r, target, lockReason);
     published = result.wasOk();
     return result;
 }
 
 PublishResult SafeFileWriter::publishReplacing (const FileStamp& agreed)
 {
-    if (! finished || failed || published)
-        return notReady();
+    if (! finishedOnce || finishFailed || published)
+        return { PublishResult::Status::failed, "The file could not be written." };
 
+    // The lock is on the file being replaced: another FXtend about to replace the same file waits here, and
+    // then finds the name stands for a different file than the one it agreed to replace.
+    const auto r = writer.publishReplacing (agreed, lockWaitMilliseconds);
+    const auto name = target.getFileName();
     using Status = PublishResult::Status;
-    const auto targetPath = target.getFullPathName();
-    const auto changed = [this]
+
+    switch (r.status)
     {
-        return PublishResult { Status::targetChanged, target.getFileName() + " was changed or removed by something else in the meantime, so it was "
-                                                                             "not replaced. Nothing was written." };
-    };
-
-    if (! agreed.exists)
-        return changed();
-
-    // The lock is on the file being replaced: another FXtend about to replace
-    // the same file waits here, and then finds the name stands for a different
-    // file than the one it agreed to replace.
-    const int existing = ::open (targetPath.toRawUTF8(), O_RDONLY | O_CLOEXEC);
-
-    if (existing < 0)
-        return errno == ENOENT ? changed()
-                               : PublishResult { Status::failed, target.getFileName() + " could not be opened, so it was not replaced." };
-
-    PublishResult result;
-
-    if (const int error = lockExclusively (existing, lockWaitMilliseconds); error != 0)
-    {
-        result = { Status::failed, target.getFileName() + (lockIsUnsupported (error) ? " is on a disk without file locks, so it cannot be replaced safely. "
-                                                                                       "Nothing was changed; save under a new name instead."
-                                                                                     : " is in use, so it was not replaced. Nothing was changed.") };
-    }
-    else
-    {
-        struct stat locked, named;
-
-        if (::fstat (existing, &locked) != 0 || ::lstat (targetPath.toRawUTF8(), &named) != 0
-            || ! sameFile (locked, named) || stampOf (named) != agreed)
-        {
-            result = changed();
-        }
-        else if (fileFaults().failRename.load() || ::rename (temporary.getFullPathName().toRawUTF8(), targetPath.toRawUTF8()) != 0)
-        {
-            result = { Status::failed, "The file could not be saved to " + targetPath };
-        }
-        else
-        {
+        case kit::Status::ok:
             published = true;
-            result = { Status::ok, {} };
-        }
+            return { Status::ok, {} };
+
+        case kit::Status::targetChanged:
+            return { Status::targetChanged, name + " was changed or removed by something else in the meantime, so it was not replaced. Nothing was written." };
+
+        case kit::Status::lockUnsupported:
+            return { Status::failed, name + " is on a disk without file locks, so it cannot be replaced safely. Nothing was changed; save under a new name instead." };
+
+        case kit::Status::targetExists:
+        case kit::Status::lockTimeout:
+        case kit::Status::lockUnavailable:
+        case kit::Status::lockRecursive:
+        case kit::Status::unsupported:
+        case kit::Status::ioError:
+            break;
     }
 
-    ::close (existing);     // releases the lock
-    return result;
+    if (r.stage == kit::Stage::check)
+        return { Status::failed, name + " could not be opened, so it was not replaced." };
+
+    if (r.stage == kit::Stage::lock)
+        return { Status::failed, name + " is in use, so it was not replaced. Nothing was changed." };
+
+    return cannotSave (target);
 }
 
 PublishResult SafeFileWriter::publishOver()
 {
-    if (! finished || failed || published)
-        return notReady();
+    if (! finishedOnce || finishFailed || published)
+        return { PublishResult::Status::failed, "The file could not be written." };
 
     // rename(2) puts the new file in place in one step or leaves the old one.
-    if (fileFaults().failRename.load() || ::rename (pathOf (temporary), pathOf (target)) != 0)
-        return { PublishResult::Status::failed, "The file could not be saved to " + target.getFullPathName() };
+    if (! writer.publishOver().ok())
+        return cannotSave (target);
 
     published = true;
     return { PublishResult::Status::ok, {} };
+}
+
+PublishResult moveFileAsNew (const juce::File& from, const juce::File& to)
+{
+    juce::String lockReason;
+    const auto r = publishNewName (to, [&] { return kit::moveFileAsNew (pathOf (from), pathOf (to), kit::NewFileGuarantee::cooperative); }, lockReason);
+    return toldAsNew (r, to, lockReason);
 }
 
 //==============================================================================
@@ -486,36 +303,48 @@ FolderLock::FolderLock (const juce::File& folder, const juce::String& what, int 
         return;
     }
 
-    handle = ::open (pathOf (folder.getChildFile (".lock")), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    lock = std::make_unique<kit::FolderLock> (pathOf (folder), lockFileName, juce::jmax (0, waitMilliseconds));
 
-    if (handle < 0)
-    {
-        reason = what + " cannot be written to" + nothingChanged;
-        return;
-    }
-
-    const int error = lockExclusively (handle, waitMilliseconds);
-
-    if (error == 0)
+    if (lock->held())
     {
         held = true;
         return;
     }
 
-    if (error == EWOULDBLOCK)
-        reason = what + " is in use by another FXtend" + nothingChanged + " Please try again.";
-    else if (lockIsUnsupported (error))
-        reason = what + " is on a disk without file locks, so it cannot be changed safely" + nothingChanged;
-    else if (error == ENOLCK)
-        reason = "The system has no file lock to spare at the moment" + nothingChanged + " Please try again.";
-    else
-        reason = what + " could not be locked (error " + juce::String (error) + ")" + nothingChanged;
+    const auto& r = lock->outcome();
+
+    switch (r.status)
+    {
+        case kit::Status::lockTimeout:
+        case kit::Status::lockRecursive:    // 0.1.4 said this too, after waiting the whole wait (now at once)
+            reason = what + " is in use by another FXtend" + nothingChanged + " Please try again.";
+            break;
+
+        case kit::Status::lockUnsupported:
+            reason = what + " is on a disk without file locks, so it cannot be changed safely" + nothingChanged;
+            break;
+
+        case kit::Status::lockUnavailable:
+            reason = "The system has no file lock to spare at the moment" + nothingChanged + " Please try again.";
+            break;
+
+        case kit::Status::ok:
+        case kit::Status::targetExists:
+        case kit::Status::targetChanged:
+        case kit::Status::unsupported:
+        case kit::Status::ioError:
+            // As in 0.1.4: the lock file cannot be opened (also when the folder is gone by then) - "cannot be written
+            // to"; anything else - "could not be locked", with the error (the Kit tells them apart by stage, K-2)
+            if (r.status == kit::Status::ioError && (r.stage == kit::Stage::lockFile || r.stage == kit::Stage::lockFolder))
+                reason = what + " cannot be written to" + nothingChanged;
+            else
+                reason = what + " could not be locked (error " + juce::String (r.systemError) + ")" + nothingChanged;
+            break;
+    }
+
+    lock.reset();
 }
 
-FolderLock::~FolderLock()
-{
-    if (handle >= 0)
-        ::close (handle);       // releases the lock; the file itself stays
-}
+FolderLock::~FolderLock() = default;    // the Kit's lock releases the flock; ".lock" stays
 
 } // namespace fxtend

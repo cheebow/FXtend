@@ -2,8 +2,11 @@
 
 #include <juce_core/juce_core.h>
 
+#include <cheebow/audio/FolderLock.h>
+#include <cheebow/audio/SafeFile.h>
+
 #include <atomic>
-#include <functional>
+#include <memory>
 
 namespace fxtend
 {
@@ -24,22 +27,28 @@ namespace fxtend
          temporary one, and the target is as it was.
 
     There is no fallback to copying: a copy that fails half-way leaves a broken
-    file where a good one was. */
+    file where a good one was.
+
+    The work is done by the CheebowAudioKit SDK's Core (cheebow/audio/SafeFile.h,
+    cheebow/audio/FolderLock.h; the commit is pinned in CMakeLists.txt;
+    docs/DECISIONS.md). What stays here is FXtend's: juce::File and juce::Result,
+    the messages the user sees (as in 0.1.4), the lock file ".lock" and its wait
+    of 3 seconds (the same lock as 0.1.4, so old and new versions exclude each
+    other), the temporary name ".fxtend-<16 hex digits>.tmp", the buffered stream
+    the WAV and package writers use, and the "replace?" question of save dialogs. */
 
 /** Which file a name stood for at one moment. Taken when the user agrees to
-    replace a file, and checked again at the moment of replacing it. */
-struct FileStamp
+    replace a file, and checked again at the moment of replacing it. A file
+    whose information cannot be read (other than "there is none") is
+    `unreadable` and equal to no stamp. */
+struct FileStamp : cheebow::audio::files::FileStamp
 {
-    bool exists = false;
-    juce::uint64 device = 0, inode = 0;
-    juce::int64 size = 0, modifiedSeconds = 0, modifiedNanoseconds = 0;
-
     static FileStamp of (const juce::File& file);
 
     bool operator== (const FileStamp& other) const noexcept
     {
-        return exists == other.exists && device == other.device && inode == other.inode && size == other.size
-               && modifiedSeconds == other.modifiedSeconds && modifiedNanoseconds == other.modifiedNanoseconds;
+        return ! unreadable && ! other.unreadable && exists == other.exists && device == other.device && inode == other.inode
+               && size == other.size && modifiedSeconds == other.modifiedSeconds && modifiedNanoseconds == other.modifiedNanoseconds;
     }
 
     bool operator!= (const FileStamp& other) const noexcept    { return ! (*this == other); }
@@ -79,6 +88,7 @@ struct PublishResult
         ok,
         targetExists,       // asked to create a new file, and there is one of that name
         targetChanged,      // asked to replace a file, and it is no longer the file that was agreed on
+        unsupported,        // asked to create a new file outside a FolderLock, on a disk that cannot create one in one step
         failed
     };
 
@@ -98,7 +108,7 @@ public:
     /** Removes the temporary file unless it was published. */
     ~SafeFileWriter();
 
-    bool openedOk() const noexcept              { return handle >= 0 || finished; }
+    bool openedOk() const noexcept;
 
     /** Appends to the temporary file. A failure is remembered: finish() reports it. */
     bool write (const void* data, size_t numBytes);
@@ -115,9 +125,13 @@ public:
 
     /** After finish(): the complete file, still under its temporary name, for
         reading back before it is published. */
-    const juce::File& getTemporaryFile() const noexcept     { return temporary; }
+    juce::File getTemporaryFile() const;
 
-    /** Gives the file its name if, and only if, nothing has that name. */
+    /** Gives the file its name if, and only if, nothing has that name. On a disk
+        that cannot do that in one step (exFAT, some network shares) the name is
+        reserved first (see moveFileAsNew) - but only when this thread holds the
+        FolderLock of a folder that contains the target (the preset folder);
+        otherwise nothing is published and the status is `unsupported`. */
     PublishResult publishAsNew();
 
     /** Replaces the target if it is still the file the user agreed to
@@ -139,14 +153,12 @@ private:
     class Stream;
 
     bool flushBuffer();
-    bool writeAll (const void* data, size_t numBytes);
     bool seek (juce::int64 position);
-    PublishResult notReady() const;
 
-    juce::File target, temporary;
-    int handle = -1;
-    bool failed = false, finished = false, published = false;
-    juce::int64 position = 0, bytesWritten = 0;
+    juce::File target;
+    cheebow::audio::files::SafeFileWriter writer;
+    bool finishedOnce = false, finishFailed = false, published = false;
+    juce::int64 position = 0;
     juce::MemoryBlock buffer;
     size_t buffered = 0;
 
@@ -164,11 +176,13 @@ private:
       - Disks with neither (exFAT; some network shares): the name is reserved
         with an empty file created with O_EXCL, that file is locked, and just
         before the move it is checked that the name still stands for it and
-        that it is still empty. Other FXtends are kept out for certain. A
-        program that takes no locks and swaps the reserved file for one of
-        its own between that check and the move - a window of one system
-        call - would have its file replaced. That window cannot be closed on
-        such disks.
+        that it is still empty. Other FXtends are kept out for certain - because
+        they take the same FolderLock - so this is done only when this thread
+        holds the FolderLock of a folder that contains `to` (the Kit checks it);
+        otherwise nothing is moved and the status is `unsupported`. A program
+        that takes no locks and swaps the reserved file for one of its own
+        between that check and the move - a window of one system call - would
+        have its file replaced. That window cannot be closed on such disks.
 
     The same limit applies wherever a file is replaced on purpose (see
     publishReplacing): the check and the rename are two steps, and only
@@ -184,7 +198,9 @@ PublishResult moveFileAsNew (const juce::File& from, const juce::File& to);
 
     Without the lock nothing may be changed: `held` is false and `reason` says
     why (reading needs no lock). The file ".lock" stays in the folder for good:
-    were it removed while in use, two writers could each hold "the" lock. */
+    were it removed while in use, two writers could each hold "the" lock.
+    One thread must not try to hold the same folder's lock twice: the second
+    one fails at once (0.1.4 waited the whole wait first). */
 class FolderLock
 {
 public:
@@ -196,30 +212,22 @@ public:
     juce::String reason;
 
 private:
-    int handle = -1;
+    std::unique_ptr<cheebow::audio::files::FolderLock> lock;
 
     JUCE_DECLARE_NON_COPYABLE (FolderLock)
 };
 
-/** Makes things go wrong on purpose. For the tests only: nothing in the plugin
-    sets these, and at their defaults they do nothing. */
-struct FileFaults
+/** The one failure FXtend's own code can be made to have on purpose: a
+    finished file cannot be opened again to check it (WavExport). For the tests
+    only; at its default it does nothing. Every other failure (writes, fsync,
+    close, the rename, locks, disks without exclusive rename or hard links) is
+    injected in the Kit's SafeFile, which only the test program compiles with
+    its injection points (tests/SafeFileFaults.h): the plug-in has none. */
+struct ReadBackFault
 {
-    std::atomic<juce::int64> failWriteAfterBytes { -1 };    // a write fails once this many bytes are in the file
-    std::atomic<bool> failSync { false };
-    std::atomic<bool> failClose { false };
-    std::atomic<bool> failRename { false };                 // the step that gives the file its name
-    std::atomic<int> temporaryNameCollisions { 0 };         // this many attempts use the name ".fxtend-collision.tmp"
-    std::atomic<int> lockError { 0 };                       // errno reported instead of trying to lock
-    std::atomic<bool> noExclusiveRename { false };          // behave like a disk without it...
-    std::atomic<bool> noHardLinks { false };                // ...and without hard links
-    std::atomic<bool> failReadBack { false };               // a finished file cannot be opened again to check it
-    std::atomic<bool> failUnlinkAfterLink { false };        // the old name cannot be removed after the new one was made
-    std::function<void()> beforeFinalRename;                // runs between reserving a name and moving the file onto it
-
-    void reset();
+    std::atomic<bool> failReadBack { false };
 };
 
-FileFaults& fileFaults();
+ReadBackFault& readBackFault();
 
 } // namespace fxtend

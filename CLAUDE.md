@@ -37,6 +37,12 @@
 
 テストだけが必要な場合は、`--target FXtendTests` でテストだけをビルドする（プラグインのコピーは走らない）。
 
+## CheebowAudioKit SDK への依存（docs/KIT.md）
+
+- ファイルの安全な保存とフォルダーのロック（SafeFile）と、JSON の数値の検査は CheebowAudioKit SDK の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに中身を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。SDK の側を直接直さない（直すのは CheebowAudioKit の開発リポジトリー）。
+- `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` は使わない（SDK を取得できない）。公開前の SDK は `-DFXTEND_KIT_SDK_REPOSITORY=file://<ローカルの SDK のリポジトリー>`、Kit と一緒に変えるときだけ `-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=<手元の CheebowAudioKit>`。配布用ビルド（`-DFXTEND_DISTRIBUTION_BUILD=ON`、`scripts/package-macos.sh`）は手元の Kit・切断・自動コピーを拒否する（`scripts/test_cmake_guards.sh`）。
+- ファイルの書き込みのテストの注入口は、テストのプログラム（`FXtendTests`）だけに入る（`tests/SafeFileFaults.h`）。プラグインに入っていないことは CTest `fxtend_no_test_hooks` が確かめる（プラグインのターゲットもビルドしたフォルダーで実行する）。
+
 ## そのほか
 
 - 検証用のビルドと証跡は、Git 管理外の `build-qa/` に置く（`.gitignore` の `build-*/`）。
