@@ -6,7 +6,7 @@
 
 FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**CheebowAudioKit SDK**、https://github.com/cheebow/CheebowAudioKit-SDK 、AGPL-3.0-or-later）の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに `SDK-MANIFEST.json` と全ファイルの SHA-256 を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。Kit のソースの写しは持たない。
 
-固定している SDK: 0.7.0（Kit の段階 6E-4。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` の追加だけ。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
+固定している SDK: 0.8.0（Kit の段階 6F-3。0.7.0 からの差は、厳密な数値の解析 `StrictNumberText` の追加だけ。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` と `StrictNumberText` の追加。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
 
 | 部品 | Kit から | FXtend に残すもの |
 |---|---|---|
