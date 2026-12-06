@@ -19,7 +19,7 @@ End のときの注意:
 - サンプルがレイヤーより長いときは、サンプルの頭を切って、終わりを合わせます。切れる長さは、サンプル欄に「head cut 0.42 s」のように表示されます。
 - Fade Out（初期値 10 ms）は、終わりの直前を少しだけ絞ります。ピークで鋭く終えたいときは 0 にしてください。
 - Stretch・Resample・Loop では効きません（表示が薄くなります）。
-- 以前の版の FXtend でこの設定を使ったプロジェクトやプリセットを開くと、Align は無視され、Start で鳴ります。
+- 以前の版の FXtend でこの設定を使ったプロジェクトを開くと、Align は無視され、Start で鳴ります（エラーにはなりません）。以前の版で保存し直しても Align の設定は消えずに残るので、新しい版で開けば End に戻ります。プリセットも、以前の版では Start で鳴ります。
 
 ## English
 
@@ -38,4 +38,4 @@ With End:
 - A sample longer than the layer loses its start, so that its end still lands. The sample panel shows how much, for example "head cut 0.42 s".
 - Fade Out (10 ms by default) softens the very end a little. Set it to 0 for a hard stop on the peak.
 - It has no effect in Stretch, Resample and Loop (it is dimmed).
-- Earlier versions of FXtend ignore Align in projects and presets that use it, and play them as Start.
+- Earlier versions of FXtend ignore Align in projects and presets that use it, and play them as Start (without an error). A project saved again by an earlier version keeps the Align setting, so it plays as End again in this version. Presets also play as Start in earlier versions.
