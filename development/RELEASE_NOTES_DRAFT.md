@@ -6,7 +6,7 @@
 
 ### One-shot に Align（Start / End）を追加
 
-One-shot のサンプルを、どこに合わせて鳴らすかを選べます（Advanced > Sample > TIME）。
+One-shot のサンプルを、どこに合わせて鳴らすかを選べます（Advanced > Sample の ALIGN の行。見出しは「One-shot」）。
 
 - **Start**（これまでの動作）: レイヤーの始めから、サンプルの速さのまま鳴らします。
 - **End**: サンプルの速さのまま、サンプルの終わりがレイヤーの終わり（ふつうは FX の終わり＝次の小節の頭）にぴったり来るように鳴らします。リバースしたシンバルなど、最後の瞬間が大事な音に向いています。サンプルの長さが1小節や2小節にそろっていなくてもかまいません。
@@ -25,7 +25,7 @@ End のときの注意:
 
 ### Align (Start / End) for One-shot
 
-Choose where a One-shot sample is placed (Advanced > Sample > TIME).
+Choose where a One-shot sample is placed (Advanced > Sample, the ALIGN row; the field is labelled "One-shot").
 
 - **Start** (as before): plays from the start of the layer, at the sample's own speed.
 - **End**: plays at the sample's own speed, timed so that it finishes exactly at the end of the layer (normally the end of the FX, which is the next bar line). Made for sounds whose last moment matters, such as a reversed cymbal. The sample does not need to be a whole number of bars long.

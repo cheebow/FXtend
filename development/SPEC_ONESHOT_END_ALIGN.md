@@ -27,7 +27,7 @@
 
 - **Mode の選択肢に5つ目を足さない理由**: `mode` はホストに `AudioParameterChoice` として公開されている。選択肢を足すと正規化値と番号の対応（番号 ÷ 3 → 番号 ÷ 4）が変わり、DAW のプロジェクトに保存されたオートメーションの意味がずれる。別のフィールドにすれば、今あるものは何も変わらない。
 - `Align` が効くのは **One-shot のときだけ**。それ以外のモードでは UI で無効の表示にする（`setRelevant`）。値は保存する。
-- UI では Advanced > Sample の TIME の行（Fade Out の右）に置く。メイン画面のサンプル欄には出さない。
+- UI では Advanced > Sample の、Align だけの行（行のタイトル「ALIGN」、欄の見出し「One-shot」）に置く。メイン画面のサンプル欄には出さない。最初は TIME の行の 7 列目に置いたが、そこは TIME の行の範囲のグラフの場所で、グラフが隠れ、Align を無効にすると透けて重なった（スクリーンショットで見つけた）。
 - ホストのパラメーターは、**一覧のいちばん最後**（0.1.3 で足した Notes While Stopped の後ろ）に `p1_align` ～ `p4_align` の順で置き、`versionHint` を 2 にする（ほかはすべて 1）。サンプルのグループ（Sample 1 ～ 4）の中には入れない。
   - 理由: VST3 のパラメーターの番号は、JUCE のレイアウトの順。グループの中に入れると、後ろのパラメーターの番号が 4 つずつずれる。JUCE の AU は、パラメーターの一覧を「versionHint、ID のハッシュ」の順に並べるので、versionHint が同じなら既存のものの間に割り込む。最後に置いて versionHint を上げれば、既存のパラメーターの番号と並びは VST3 でも AU でも変わらない（テスト「Parameters added after a release come after all the parameters that release had」）。
   - 0.1.3 の Notes While Stopped は最後に置いたが、versionHint は 1 のまま（AU の一覧では既存のものの間にある）。公開済みなので変えない。

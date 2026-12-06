@@ -42,7 +42,7 @@
 
 ### UI
 
-- `src/ui/LayerEditor.cpp` / `.h`: Advanced > Sample の TIME の行（Fade Out の右）に Align を置いた。Mode が One-shot 以外のときは薄く表示し、操作できない（`setRelevant`）。
+- `src/ui/LayerEditor.cpp` / `.h`: Advanced > Sample に Align を置いた（最初は TIME の行。追加検証で、Align だけの行「ALIGN」に移した。§8）。Mode が One-shot 以外のときは薄く表示し、操作できない（`setRelevant`）。
 - `src/ui/SamplePanel.cpp`: 状態の表示に `head cut 0.42 s` を警告色で出す。
 
 ### 文書

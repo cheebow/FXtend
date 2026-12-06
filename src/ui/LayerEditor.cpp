@@ -41,9 +41,12 @@ namespace
     constexpr Row sampleRows[numRows] =
     {
         { "PLAY",   { "on", "mode", "level", "pan", "width", "pitch", "reverse", "" }, noGraph },
-        { "TIME",   { "start", "end", "trimStart", "trimEnd", "fadeIn", "fadeOut", "align", "" }, spanGraph },
+        { "TIME",   { "start", "end", "trimStart", "trimEnd", "fadeIn", "fadeOut", "", "" }, spanGraph },
         { "VOLUME", { "ampStart", "ampEnd", "ampShape", "ampTension", "", "", "", "" }, volumeGraph },
-        {}, {}, {}, {},
+        // Its own row: TIME is full (its last column is the span graph). The
+        // field is labelled with the mode it applies to: "ALIGN  One-shot: End".
+        { "ALIGN",  { "align", "", "", "", "", "", "", "" }, noGraph },
+        {}, {}, {},
     };
 
     constexpr Row masterRows[numRows] =
@@ -73,7 +76,7 @@ namespace
             { "filter", "Type" },        { "ampDecay", "Decay" },
             { "lfoShape", "Shape" },     { "lfoRateStart", "Rate From" }, { "lfoRateEnd", "Rate To" },
             { "compAmount", "Amount" },  { "compAttack", "Attack" },      { "compRelease", "Release" },
-            { "limiterBoost", "Boost" }, { "limiter", "On" },
+            { "limiterBoost", "Boost" }, { "limiter", "On" },          { "align", "One-shot" },
             { "widthLow", "Low" },       { "widthMid", "Mid" },           { "widthHigh", "High" },
             { "imagerLowHz", "Low / Mid" }, { "imagerHighHz", "Mid / High" },
             { "lfoPitch", "> Pitch" },   { "lfoCutoff", "> Filter" },     { "lfoAmp", "> Volume" },
