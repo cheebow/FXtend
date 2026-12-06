@@ -2,6 +2,8 @@
 
 #include "Theme.h"
 
+#include <cheebow/audio/ui/Header.h>
+
 namespace fxui
 {
 
@@ -22,15 +24,20 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto area = getLocalBounds().toFloat();
+        const auto& tok = kit::themeOf (*this);
+
+        // The series logo tile (as FMLUME, POLYBRISK and SONOVEIL) with the FXtend mark in it
+        const auto tile = area.removeFromLeft (area.getHeight());
+        kit::drawLogoTile (g, tile, tok);
 
         // Mark: nine bars on a 154 x 100 grid.
         static constexpr float bars[9][3] = { { 0, 0, 100 }, { 18, 12, 76 }, { 36, 24, 52 }, { 54, 35, 30 }, { 72, 43, 14 },
                                               { 90, 35, 30 }, { 108, 24, 52 }, { 126, 12, 76 }, { 144, 0, 100 } };
 
-        const float markHeight = juce::jmin (17.0f, area.getHeight());
-        const float scale = markHeight / 100.0f;
-        const float markWidth = 154.0f * scale;
-        const auto mark = area.removeFromLeft (markWidth).withSizeKeepingCentre (markWidth, markHeight);
+        const float markWidth = tile.getWidth() * 0.66f;
+        const float scale = markWidth / 154.0f;
+        const float markHeight = 100.0f * scale;
+        const auto mark = tile.withSizeKeepingCentre (markWidth, markHeight);
 
         juce::ColourGradient gradient (juce::Colour (0xffffa53d), mark.getX(), 0.0f, juce::Colour (0xff5eb1ff), mark.getRight(), 0.0f, false);
         gradient.addColour (0.5, juce::Colour (0xffff6b5e));
@@ -48,11 +55,13 @@ public:
         static const juce::Path heavy = juce::DrawableImage::parseSVGPath (heavyOutline);
         static const juce::Path light = juce::DrawableImage::parseSVGPath (lightOutline);
 
-        const float nameScale = juce::jmin (markHeight * 0.86f / capHeight, area.getWidth() / outlineWidth);
+        const float nameScale = juce::jmin (tile.getHeight() * 0.5f / capHeight, area.getWidth() / outlineWidth);
         const auto place = juce::AffineTransform::scale (nameScale)
                                .translated (area.getX(), area.getCentreY() + capHeight * nameScale * 0.5f);
 
-        g.setColour (Colours::text);
+        // In the accent's gradient, as the series names are (it follows the FX type)
+        const float nameWidth = outlineWidth * nameScale;
+        g.setGradientFill (juce::ColourGradient (tok.accentGradientStart, area.getX(), 0.0f, tok.accentPartner, area.getX() + nameWidth, 0.0f, false));
         g.fillPath (heavy, place);
         g.fillPath (light, place);
     }

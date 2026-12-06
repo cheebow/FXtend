@@ -871,17 +871,14 @@ void FXtendAudioProcessorEditor::refreshExportState()
 
 void FXtendAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat();
-    g.setGradientFill (juce::ColourGradient (fxui::Colours::background.brighter (0.06f), 0.0f, 0.0f,
-                                             fxui::Colours::background.darker (0.25f), 0.0f, bounds.getBottom(), false));
-    g.fillAll();
-
-    // A little of the current type's colour in the air behind the header.
-    const auto accent = theme.getAccent();
-    juce::ColourGradient glow (accent.withAlpha (0.16f), bounds.getCentreX(), -40.0f,
-                               accent.withAlpha (0.0f), bounds.getCentreX(), 260.0f, true);
-    g.setGradientFill (glow);
-    g.fillRect (bounds.withHeight (300.0f));
+    // The series background and header band (as the Kit's header draws it in FMLUME, POLYBRISK and SONOVEIL)
+    const auto& tok = theme.theme();
+    g.fillAll (tok.background);
+    const int bandHeight = margin + headerHeight + 6;
+    g.setColour (tok.panel);
+    g.fillRect (0, 0, getWidth(), bandHeight);
+    g.setColour (tok.outline);
+    g.fillRect (0, bandHeight - 1, getWidth(), 1);
 }
 
 void FXtendAudioProcessorEditor::resized()

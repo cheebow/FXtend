@@ -517,7 +517,7 @@ void SamplePanel::resized()
     for (size_t i = 0; i < slotButtons.size(); ++i)
     {
         auto cell = slotRow.removeFromLeft (132).reduced (2, 0);
-        slotToggles[i].setBounds (cell.removeFromLeft (24));
+        slotToggles[i].setBounds (cell.removeFromLeft (36));      // the series switch
         slotButtons[i].setBounds (cell);
     }
 
