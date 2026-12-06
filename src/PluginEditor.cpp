@@ -87,7 +87,8 @@ ParameterKnob::ParameterKnob (juce::AudioProcessorValueTreeState& state, const j
 
     slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 16);
-    slider.getProperties().set ("bipolar", bipolar);
+    fxui::kit::setBipolar (slider, bipolar);
+    fxui::resetOnDoubleClickLikeJuce (slider);
     useCheckedTextEntry (slider, state, parameterId);
     addAndMakeVisible (slider);
 }
@@ -121,15 +122,15 @@ FXtendAudioProcessorEditor::FXtendAudioProcessorEditor (FXtendAudioProcessor& p)
                                             "Level and pan of every layer in one place",
                                             "Every setting of each layer, sample and the master" };
 
+    pages.setLabels ({ pageNames[0], pageNames[1], pageNames[2], pageNames[3] });
+
     for (int i = 0; i < numPages; ++i)
-    {
-        auto& button = pageButtons[(size_t) i];
-        button.setButtonText (pageNames[i]);
-        button.setTooltip (pageTips[i]);
-        button.setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < numPages - 1 ? juce::Button::ConnectedOnRight : 0));
-        button.onClick = [this, i] { showPage (i); };
-        addAndMakeVisible (button);
-    }
+        pages.button (i).setTooltip (pageTips[i]);
+
+    // Each button as wide as its name needs (see resized)
+    pages.widthProportions = { 72.0f, 58.0f, 58.0f, 84.0f };
+    pages.onPress = [this] (int page) { showPage (page); };     // a click on the page shown lays it out again, as before
+    addAndMakeVisible (pages);
 
     presetBox.setTextWhenNothingSelected ("Preset");
     presetBox.onChange = [this]
@@ -174,6 +175,7 @@ FXtendAudioProcessorEditor::FXtendAudioProcessorEditor (FXtendAudioProcessor& p)
     styleCaption (manualBpmTitle, "MANUAL BPM");
 
     manualBpmSlider.setSliderStyle (juce::Slider::LinearBar);
+    fxui::resetOnDoubleClickLikeJuce (manualBpmSlider);
     manualBpmSlider.setTooltip ("Used when the host does not report a tempo");
     manualBpmAttachment = std::make_unique<APVTS::SliderAttachment> (state, ParamIDs::manualBpm, manualBpmSlider);
     useCheckedTextEntry (manualBpmSlider, state, ParamIDs::manualBpm);
@@ -259,10 +261,10 @@ FXtendAudioProcessorEditor::FXtendAudioProcessorEditor (FXtendAudioProcessor& p)
 
     addChildComponent (messageLabel);       // shown in place of the footer settings while there is something to say
 
-    // A click on the background takes the focus away from a text field (and
-    // globalFocusChanged then hands it back to the host).
+    // A click on the background takes the focus away from a text field. The
+    // editor is where the focus goes: it uses no keys, so they reach the host.
     setWantsKeyboardFocus (true);
-    juce::Desktop::getInstance().addFocusChangeListener (this);
+    focusGuard = std::make_unique<fxui::kit::KeyboardFocusGuard> (*this, *this);
 
     rebuildPresetList();
     setSize (editorWidth, editorHeight());
@@ -273,25 +275,11 @@ FXtendAudioProcessorEditor::FXtendAudioProcessorEditor (FXtendAudioProcessor& p)
 
 FXtendAudioProcessorEditor::~FXtendAudioProcessorEditor()
 {
-    juce::Desktop::getInstance().removeFocusChangeListener (this);
+    focusGuard.reset();
+    dialogs.closeAll();                             // drawn with this editor's look; their answers are dropped
     juce::PopupMenu::dismissAllActiveMenus();       // they are drawn with this editor's look
     stopTimer();
     setLookAndFeel (nullptr);
-}
-
-void FXtendAudioProcessorEditor::globalFocusChanged (juce::Component* focusedComponent)
-{
-    if (focusedComponent == nullptr || (focusedComponent != this && ! isParentOf (focusedComponent)))
-        return;
-
-    // Typing a preset name, a length or a value needs the keyboard.
-    if (dynamic_cast<juce::TextEditor*> (focusedComponent) != nullptr)
-        return;
-
-    // Buttons, sliders and menus would otherwise keep the focus after a click
-    // and swallow keys such as the space bar. With no focused component, keys
-    // pass through to the host.
-    focusedComponent->giveAwayKeyboardFocus();
 }
 
 void FXtendAudioProcessorEditor::showPage (int page)
@@ -299,8 +287,7 @@ void FXtendAudioProcessorEditor::showPage (int page)
     currentPage = juce::jlimit (0, (int) numPages - 1, page);
     const bool isMain = currentPage == mainPage;
 
-    for (int i = 0; i < numPages; ++i)
-        pageButtons[(size_t) i].setToggleState (i == currentPage, juce::dontSendNotification);
+    pages.setSelectedIndex (currentPage);
 
     for (auto& knob : macroKnobs)
         knob->setVisible (isMain);
@@ -429,16 +416,10 @@ void FXtendAudioProcessorEditor::finishSave (const juce::String& name, const fxt
 
     // (Held by the editor: if the host closes the window while the question is
     // open, the question goes with it and is never answered.)
-    confirmSaveBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions()
-                                      .withIconType (juce::MessageBoxIconType::QuestionIcon)
-                                      .withTitle ("Replace preset?")
-                                      .withMessage (result.message)
-                                      .withButton ("Replace", 1)
-                                      .withButton ("Cancel", 0)
-                                      .withAssociatedComponent (this),
-                                  [safeThis, name, revision] (int button)
+    dialogs.confirm ("Replace preset?", result.message, "Replace", "Cancel",
+                                  [safeThis, name, revision] (bool replace)
                                   {
-                                      if (safeThis == nullptr || button != 1)
+                                      if (safeThis == nullptr || ! replace)
                                           return;         // cancelled: nothing is touched
 
                                       auto confirmed = safeThis->audioProcessor.trySaveUserPreset (name, revision);
@@ -451,7 +432,8 @@ void FXtendAudioProcessorEditor::finishSave (const juce::String& name, const fxt
                                       }
 
                                       safeThis->finishSave (name, confirmed);
-                                  });
+                                  },
+                     juce::MessageBoxIconType::QuestionIcon);
 }
 
 void FXtendAudioProcessorEditor::showMessage (const juce::String& text, bool isError)
@@ -695,8 +677,7 @@ void FXtendAudioProcessorEditor::showFileMenu()
         folder.revealToUser();
     }));
 
-    menu.setLookAndFeel (&getLookAndFeel());
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (fileButton));
+    fxui::kit::showMenu (std::move (menu), *this, nullptr, juce::PopupMenu::Options().withTargetComponent (fileButton));
 }
 
 void FXtendAudioProcessorEditor::choosePackage (bool isImport)
@@ -770,19 +751,16 @@ void FXtendAudioProcessorEditor::confirmReplaceIfNeeded (const juce::File& chose
 
     const auto asked = fxtend::OverwriteConfirmation::forFileTheUserChose (target);
 
-    confirmReplaceBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions()
-                                                                .withIconType (juce::MessageBoxIconType::QuestionIcon)
-                                                                .withTitle ("Replace file?")
-                                                                .withMessage ("\"" + target.getFileName() + "\" already exists in " + target.getParentDirectory().getFileName()
-                                                                              + ". Replace it?")
-                                                                .withButton ("Replace", 1)
-                                                                .withButton ("Cancel", 0)
-                                                                .withAssociatedComponent (this),
-                                                            [onYes = std::move (proceed), asked] (int button)
-                                                            {
-                                                                if (button == 1)
-                                                                    onYes (asked);          // cancelled: nothing is written
-                                                            });
+    // (Held by the editor, like "Replace preset?": closing the window drops the question.)
+    dialogs.confirm ("Replace file?",
+                     "\"" + target.getFileName() + "\" already exists in " + target.getParentDirectory().getFileName() + ". Replace it?",
+                     "Replace", "Cancel",
+                     [onYes = std::move (proceed), asked] (bool replace)
+                     {
+                         if (replace)
+                             onYes (asked);          // cancelled: nothing is written
+                     },
+                     juce::MessageBoxIconType::QuestionIcon);
 }
 
 void FXtendAudioProcessorEditor::showExportMenu()
@@ -829,8 +807,7 @@ void FXtendAudioProcessorEditor::showExportMenu()
             safeThis->chooseWavFile();
     });
 
-    menu.setLookAndFeel (&getLookAndFeel());
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (exportButton));
+    fxui::kit::showMenu (std::move (menu), *this, nullptr, juce::PopupMenu::Options().withTargetComponent (exportButton));
 }
 
 void FXtendAudioProcessorEditor::chooseWavFile()
@@ -915,8 +892,7 @@ void FXtendAudioProcessorEditor::resized()
     auto header = bounds.removeFromTop (headerHeight).reduced (0, 5);
     logo.setBounds (header.removeFromLeft (108).withTrimmedRight (6));
 
-    for (auto& button : pageButtons)
-        button.setBounds (header.removeFromLeft (button.getButtonText().length() > 7 ? 84 : (button.getButtonText().length() > 6 ? 72 : 58)));
+    pages.setBounds (header.removeFromLeft (72 + 58 + 58 + 84));     // Presets, Main, Mixer, Advanced
 
     header.removeFromLeft (8);
 

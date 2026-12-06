@@ -1,5 +1,7 @@
 #include "SamplePanel.h"
 
+#include <cheebow/audio/ui/Popups.h>
+
 using namespace fxtend;
 
 namespace fxui
@@ -361,8 +363,7 @@ void SamplePanel::showSlotMenu (int slot)
                 safeThis->processor.clearSample (i);
     });
 
-    menu.setLookAndFeel (&getLookAndFeel());
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (slotButtons[(size_t) slot]));
+    kit::showMenu (std::move (menu), *this, nullptr, juce::PopupMenu::Options().withTargetComponent (slotButtons[(size_t) slot]));
 }
 
 void SamplePanel::loadFiles (const juce::StringArray& files, int firstSlot)

@@ -6,7 +6,7 @@
 
 FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**CheebowAudioKit SDK**、https://github.com/cheebow/CheebowAudioKit-SDK 、AGPL-3.0-or-later）の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに `SDK-MANIFEST.json` と全ファイルの SHA-256 を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。Kit のソースの写しは持たない。
 
-固定している SDK: 0.7.0（Kit の段階 6E-4。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` の追加だけ。0.5.0 以降の共通 UI `juce/` は、まだ使わない）。
+固定している SDK: 0.7.0（Kit の段階 6E-4。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` の追加だけ。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
 
 | 部品 | Kit から | FXtend に残すもの |
 |---|---|---|
@@ -14,6 +14,24 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 | JSON の数値の検査（`jsonHasUnsafeNumber`） | Kit の関数（`src/NumberText.h` から同じ名前で使う。もとは FXtend のもの） | — |
 | 数値の文字列（`parseDecimal`・`parseInteger`・`parseValueText`・`floatToText`） | 使わない | 全部。Kit の `NumberText`・`ValueText` は前後の空白とアンダーフローを受け付け、`kHz`・`ms`／`s` を換算するので、FXtend の入力の仕様と違う。FMLUME・POLYBRISK と FXtend は同じ規則 |
 | パラメーター、状態、プリセット | 使わない | 全部（JUCE の `NormalisableRange` で直接作る。Kit の記述子の表に移すのは構造の書き換えなので、段階 6F で判断する） |
+
+## 共通 UI（Kit の段階 6E-4）
+
+エディターは、SDK の共通 UI（`CheebowAudioKit::juce_ui`。FXtend の JUCE でコンパイルする）の上にある。FXtend の見た目と操作は変えていない（下の「意図した動作の違い」の 7〜9 を除く）。
+
+| 部品 | Kit から | FXtend に残すもの |
+|---|---|---|
+| テーマと LookAndFeel（`src/ui/Theme.*`） | `kit::Theme`（色・書体 Avenir Next の Medium / Demi Bold と 1.06 倍・角の丸み・メーターの色）、`kit::LookAndFeel` の派生（FX の種類ごとのアクセントは `setTheme`） | 光るノブ、フェーダーとバー、ボタン（FX の種類の絵）、選択欄、チェックボックス、数値の欄の描き方。FXtend が設定しない色は JUCE の値に戻す（入力中の文字、ツールチップ、スクロールバーなど）。メニューの字の大きさ |
+| ノブ・フェーダー・バー | `kit::ValueSlider` と `kit::Interaction`（juce::Slider と同じ操作: 250 px、細かい操作なし、右ボタンもドラッグ、メニューなし）、`kit::setBipolar` | ダブルクリックと Option+クリックで既定値（JUCE の動作をそのまま: `resetOnDoubleClickLikeJuce`）、厳密な数値の入力（`useCheckedTextEntry`。Kit の `ValueText` とは規則が違う） |
+| ページの切替 | `kit::SegmentedControl`（幅は名前に合わせた 72・58・58・84 px） | ページの中身、固定の 940 × 648 の配置 |
+| キーボードフォーカス | `kit::KeyboardFocusGuard`（受け皿はエディター。キーは使わないのでホストへ渡る。入力欄は Return / Esc で手放す） | — |
+| メニュー | `kit::showMenu`（エディターの見た目、閉じたエディターには結果を渡さない） | 項目と動作（SafePointer で守る） |
+| 確認のダイアログ | `kit::DialogOwner`（エディターの見た目、エディターと一緒に閉じ、答えを捨てる。Return = 置き換える、Esc = 取り消し） | 文面と、置き換えの判断（`needsExplicitReplaceQuestion`、プリセットの版の確認） |
+| メーター | `kit::MeterScale`（-60 dB、-9 / -1 dB、落ち方 0.86）、`kit::nextMeterLevel` | 角の丸い 2 本の棒、クリップの印 |
+| 知らせの行 | 使わない（Kit の `StatusLine` は 1 行。FXtend の行は 2 行まで折り返し、TAIL の右の設定と入れ替わる） | 全部 |
+| 波形、レイヤーの編集、プリセットブラウザー、サンプル、ミキサー、試聴、テンポと長さ、ロゴ | 使わない | 全部（製品固有） |
+
+確かめ方: `tests/UiKitTests.cpp`（テーマ、色、操作、ページ）、`[.snapshot]` の画像、Kit の検証用のプローブ（CheebowAudioKit の `docs/COMMONIZATION_6E_4_FXTEND_REPORT.md`）。
 
 ## 意図した動作の違い（0.1.4 から）
 

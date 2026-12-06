@@ -55,7 +55,7 @@ public:
 private:
     juce::RangedAudioParameter* parameter = nullptr;
     juce::Label title;
-    juce::Slider slider;
+    kit::ValueSlider slider;
     juce::ComboBox box;
     juce::ToggleButton toggle;
 

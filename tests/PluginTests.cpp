@@ -189,11 +189,21 @@ TEST_CASE ("Render the editor to PNG files", "[.snapshot]")
     pump (1200);
     const auto collapsed = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
 
-    const auto openPage = [&] (const char* name)
+    // The page buttons sit in a segmented control (the Kit's), so they are searched for at every depth.
+    const std::function<void (juce::Component&, const char*)> clickButton = [&] (juce::Component& parent, const char* name)
     {
-        for (auto* child : editor->getChildren())
+        for (auto* child : parent.getChildren())
+        {
             if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == name)
                 button->triggerClick();
+
+            clickButton (*child, name);
+        }
+    };
+
+    const auto openPage = [&] (const char* name)
+    {
+        clickButton (*editor, name);
 
         pump (600);
         return editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);

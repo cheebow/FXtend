@@ -124,7 +124,7 @@ private:
     struct Strip
     {
         std::unique_ptr<FieldControl> top, bottom, extra;       // bottom and extra: master strip only
-        std::unique_ptr<juce::Slider> fader;
+        std::unique_ptr<kit::ValueSlider> fader;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
         juce::String title;
         bool active = true;
@@ -151,7 +151,9 @@ private:
 
     static void setUpFader (Strip& strip, juce::AudioProcessorValueTreeState& state, const juce::String& parameterId)
     {
-        strip.fader = std::make_unique<juce::Slider> (juce::Slider::LinearVertical, juce::Slider::TextBoxBelow);
+        strip.fader = std::make_unique<kit::ValueSlider>();
+        strip.fader->setSliderStyle (juce::Slider::LinearVertical);
+        resetOnDoubleClickLikeJuce (*strip.fader);
         strip.fader->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 76, 20);
         strip.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, parameterId, *strip.fader);
         strip.fader->setTextValueSuffix (" dB");

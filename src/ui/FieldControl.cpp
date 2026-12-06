@@ -47,6 +47,7 @@ FieldControl::FieldControl (juce::AudioProcessorValueTreeState& state, const Des
     {
         addAndMakeVisible (title);
         slider.setSliderStyle (juce::Slider::LinearBar);
+        resetOnDoubleClickLikeJuce (slider);
         slider.setColour (juce::Slider::textBoxTextColourId, Colours::text);
         addAndMakeVisible (slider);
         sliderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, field.parameterId, slider);

@@ -79,9 +79,119 @@ void drawTypeGlyph (juce::Graphics& g, juce::Rectangle<float> area, fxtend::FxTy
     }
 }
 
-Theme::Theme()
+const kit::Theme& kitTheme()
 {
-    setDefaultSansSerifTypefaceName ("Avenir Next");
+    static const kit::Theme theme = []
+    {
+        kit::Theme t;
+        t.productName = "FXtend";
+        t.accent = t.accentPartner = t.accentGradientStart = juce::Colour (0xffff8a3d);
+        t.background = Colours::background;
+        t.panel = Colours::panel;
+        t.panelRaised = Colours::control;
+        t.outline = Colours::outline;
+        t.text = Colours::text;
+        t.textSecondary = Colours::dimText;
+        t.warn = Colours::warning;
+        t.bad = Colours::danger;
+        t.good = meterGreen;
+        t.onAccent = Colours::background;
+        t.meterLow = meterGreen;
+        t.meterMid = Colours::warning;
+        t.meterHigh = Colours::danger;
+        t.panelRadius = 9.0f;
+        t.controlRadius = 7.0f;
+        t.typefaceName = "Avenir Next";      // ships with macOS: rounder and friendlier than the default
+        t.typefaceStyle = "Medium";
+        t.typefaceBoldStyle = "Demi Bold";
+        t.fontHeightScale = 1.06f;
+        return t;
+    }();
+    return theme;
+}
+
+const kit::Interaction& interaction()
+{
+    // The way juce::Slider behaves on its own, which is how FXtend's controls
+    // have always worked: no fine mode, no double-click or Alt-click reset,
+    // no menu, and the right button drags like the left.
+    static const kit::Interaction rules = []
+    {
+        kit::Interaction i;
+        i.dragPixels = 250;
+        i.fineDragPixels = 250;
+        i.doubleClick = kit::Interaction::DoubleClick::none;
+        i.altClickResets = false;
+        i.contextMenu = false;
+        i.rightClickDrags = true;
+        return i;
+    }();
+    return rules;
+}
+
+const kit::MeterScale& meterScale()
+{
+    static const kit::MeterScale scale { -60.0f, -9.0f, -1.0f, 0.0f, 0.86f };
+    return scale;
+}
+
+void resetOnDoubleClickLikeJuce (kit::ValueSlider& slider)
+{
+    slider.onDoubleClick = [&slider]
+    {
+        const double target = slider.getDoubleClickReturnValue();
+
+        if (slider.isDoubleClickReturnEnabled() && slider.getSliderStyle() != juce::Slider::IncDecButtons
+            && slider.getMinimum() <= target && slider.getMaximum() >= target)
+        {
+            const juce::Slider::ScopedDragNotification drag (slider);
+            slider.setValue (target, juce::sendNotificationSync);
+        }
+    };
+}
+
+Theme::Theme() : kit::LookAndFeel (kitTheme())
+{
+    interaction = fxui::interaction();
+    setDefaultSansSerifTypefaceName (kitTheme().typefaceName);
+    applyFxtendColours();
+}
+
+void Theme::setAccent (juce::Colour newAccent)
+{
+    if (newAccent == getAccent())
+        return;
+
+    auto changed = theme();
+    changed.accent = changed.accentPartner = changed.accentGradientStart = newAccent;
+    setTheme (std::move (changed));     // calls themeChanged
+}
+
+void Theme::themeChanged()
+{
+    applyFxtendColours();
+}
+
+void Theme::applyFxtendColours()
+{
+    // The Kit's look sets more colours than FXtend ever did. Those that FXtend
+    // leaves alone go back to JUCE's own values (so text fields while typing,
+    // tooltips, scroll bars and the rest look as they always have); the
+    // confirmation dialogs, now drawn with this look, keep the Kit's.
+    {
+        const juce::LookAndFeel_V4 juceDefaults;
+
+        for (const int id : std::initializer_list<int> { juce::Label::backgroundWhenEditingColourId, juce::Label::textWhenEditingColourId, juce::Label::outlineWhenEditingColourId,
+                              juce::Slider::rotarySliderFillColourId, juce::Slider::trackColourId,
+                              juce::TextEditor::highlightedTextColourId, juce::ListBox::backgroundColourId, juce::ListBox::outlineColourId,
+                              juce::ScrollBar::thumbColourId, juce::ToggleButton::tickColourId, juce::ToggleButton::tickDisabledColourId,
+                              juce::TabbedComponent::backgroundColourId, juce::TabbedComponent::outlineColourId,
+                              juce::TabbedButtonBar::tabOutlineColourId, juce::TabbedButtonBar::frontOutlineColourId,
+                              juce::TooltipWindow::backgroundColourId, juce::TooltipWindow::textColourId, juce::TooltipWindow::outlineColourId })
+            setColour (id, juceDefaults.findColour (id));
+    }
+
+    const auto accent = getAccent();
     setColour (juce::ResizableWindow::backgroundColourId, Colours::background);
     setColour (juce::Label::textColourId, Colours::text);
     setColour (juce::TextButton::buttonColourId, Colours::control);
@@ -105,18 +215,15 @@ Theme::Theme()
     setColour (juce::TextEditor::textColourId, Colours::text);
     setColour (juce::TextEditor::outlineColourId, Colours::outline);
     setColour (juce::TextEditor::focusedOutlineColourId, accent);
-    setColour (juce::TextEditor::highlightColourId, accent.withAlpha (0.4f));
+    // (The selection in a text field has always kept the first accent, whatever the FX type.)
+    setColour (juce::TextEditor::highlightColourId, kitTheme().accent.withAlpha (0.4f));
     setColour (juce::CaretComponent::caretColourId, Colours::text);
     setColour (juce::ToggleButton::textColourId, Colours::text);
 }
 
-void Theme::setAccent (juce::Colour newAccent)
+juce::Font Theme::getPopupMenuFont()
 {
-    accent = newAccent;
-    setColour (juce::TextButton::buttonOnColourId, accent);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, accent);
-    setColour (juce::TextEditor::focusedOutlineColourId, accent);
-    setColour (juce::Slider::textBoxHighlightColourId, accent.withAlpha (0.4f));
+    return juce::LookAndFeel_V4::getPopupMenuFont();       // the menus keep their size
 }
 
 void Theme::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,
@@ -141,9 +248,9 @@ void Theme::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int he
 
     juce::Path value;
     value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, juce::jmin (fromAngle, angle), juce::jmax (fromAngle, angle), true);
-    g.setColour (accent.withAlpha (0.16f * alpha));     // a soft glow under the value
+    g.setColour (getAccent().withAlpha (0.16f * alpha));     // a soft glow under the value
     g.strokePath (value, juce::PathStrokeType (thickness * 2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (accent.withMultipliedAlpha (alpha));
+    g.setColour (getAccent().withMultipliedAlpha (alpha));
     g.strokePath (value, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     const float knobRadius = arcRadius - thickness * 1.1f;
@@ -174,8 +281,8 @@ void Theme::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int he
 
         g.setColour (Colours::control.withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (track, 3.0f);
-        g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.9f * alpha), 0.0f, position,
-                                                 accent.withAlpha (0.3f * alpha), 0.0f, track.getBottom(), false));
+        g.setGradientFill (juce::ColourGradient (getAccent().withAlpha (0.9f * alpha), 0.0f, position,
+                                                 getAccent().withAlpha (0.3f * alpha), 0.0f, track.getBottom(), false));
         g.fillRoundedRectangle (track.withTop (position), 3.0f);
 
         const auto cap = juce::Rectangle<float> (34.0f, 14.0f).withCentre ({ centreX, position });
@@ -183,7 +290,7 @@ void Theme::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int he
         g.fillRoundedRectangle (cap.translated (0.0f, 2.0f), 4.0f);
         g.setGradientFill (juce::ColourGradient (Colours::text, 0.0f, cap.getY(), Colours::dimText, 0.0f, cap.getBottom(), false));
         g.fillRoundedRectangle (cap, 4.0f);
-        g.setColour (accent);
+        g.setColour (getAccent());
         g.fillRect (cap.reduced (5.0f, 6.0f));
         return;
     }
@@ -202,15 +309,15 @@ void Theme::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int he
 
     g.saveState();
     g.reduceClipRegion (bounds.withRight (position).toNearestInt());
-    g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.22f * alpha), bounds.getX(), 0.0f,
-                                             accent.withAlpha (0.55f * alpha), juce::jmax (bounds.getX() + 1.0f, position), 0.0f, false));
+    g.setGradientFill (juce::ColourGradient (getAccent().withAlpha (0.22f * alpha), bounds.getX(), 0.0f,
+                                             getAccent().withAlpha (0.55f * alpha), juce::jmax (bounds.getX() + 1.0f, position), 0.0f, false));
     g.fillRoundedRectangle (bounds, 5.0f);
     g.restoreState();
 
     // A bright tick where the value is, so the bar reads as something to drag.
     if (position > bounds.getX() + 2.0f && position < bounds.getRight() - 2.0f)
     {
-        g.setColour (accent.withMultipliedAlpha (alpha));
+        g.setColour (getAccent().withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (position - 1.5f, bounds.getBottom() - 6.0f, 3.0f, 5.0f, 1.2f);
     }
 }
@@ -218,7 +325,7 @@ void Theme::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int he
 void Theme::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour&, bool highlighted, bool down)
 {
     const auto bounds = button.getLocalBounds().toFloat().reduced (0.5f);
-    auto colour = button.getToggleState() ? accent : Colours::control;
+    auto colour = button.getToggleState() ? getAccent() : Colours::control;
 
     if (down)
         colour = colour.brighter (0.2f);
@@ -281,7 +388,7 @@ void Theme::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, boo
     const auto bounds = button.getLocalBounds().toFloat();
     const auto box = juce::Rectangle<float> (16.0f, 16.0f).withCentre ({ 10.0f, bounds.getCentreY() });
 
-    g.setColour (button.getToggleState() ? accent : Colours::control.brighter (highlighted ? 0.1f : 0.0f));
+    g.setColour (button.getToggleState() ? getAccent() : Colours::control.brighter (highlighted ? 0.1f : 0.0f));
     g.fillRoundedRectangle (box, 5.0f);
 
     if (button.getToggleState())

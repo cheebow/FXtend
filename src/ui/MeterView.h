@@ -7,7 +7,8 @@
 namespace fxui
 {
 
-/** Stereo output peak meter with a clip light. Click the light to clear it. */
+/** Stereo output peak meter with a clip light. Click the light to clear it.
+    How it falls and its scale are the Kit's (kit::nextMeterLevel, meterScale()). */
 class MeterView final : public juce::Component
 {
 public:
@@ -16,8 +17,9 @@ public:
     /** Call regularly from a timer with the peaks of the latest audio block. */
     void update (float peakLeft, float peakRight, int clipCount)
     {
-        const float newLeft = juce::jmax (peakLeft, levelLeft * decay);
-        const float newRight = juce::jmax (peakRight, levelRight * decay);
+        const auto decay = meterScale().decay;
+        const float newLeft = kit::nextMeterLevel (levelLeft, peakLeft, decay);
+        const float newRight = kit::nextMeterLevel (levelRight, peakRight, decay);
         // The engine counts clips for as long as the plugin lives; a window
         // opened later starts from what has already happened.
         if (! seenFirstUpdate)
@@ -62,23 +64,22 @@ public:
     }
 
 private:
-    static void drawBar (juce::Graphics& g, juce::Rectangle<float> area, float level)
+    // The scale and the colours are the Kit's (meterScale(), the theme's meter colours);
+    // the rounded bars and the clip light are FXtend's.
+    void drawBar (juce::Graphics& g, juce::Rectangle<float> area, float level) const
     {
         g.setColour (Colours::control);
         g.fillRoundedRectangle (area, 2.0f);
 
-        // -60 dB at the bottom, 0 dB at the top.
-        const float db = juce::Decibels::gainToDecibels (level, -60.0f);
-        const float proportion = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
+        const auto& scale = meterScale();
+        const float proportion = scale.positionOf (level);
 
         if (proportion > 0.0f)
         {
-            g.setColour (db > -1.0f ? Colours::danger : (db > -9.0f ? Colours::warning : juce::Colour (0xff6fd08c)));
+            g.setColour (scale.colourOf (level, kit::themeOf (*this)));
             g.fillRoundedRectangle (area.withTop (area.getBottom() - area.getHeight() * proportion), 2.0f);
         }
     }
-
-    static constexpr float decay = 0.86f;
 
     float levelLeft = 0.0f, levelRight = 0.0f;
     bool clipped = false;

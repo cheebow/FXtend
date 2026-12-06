@@ -13,6 +13,9 @@
 #include "ui/WaveformView.h"
 #include "engine/WavExport.h"
 
+#include <cheebow/audio/ui/Controls.h>
+#include <cheebow/audio/ui/Focus.h>
+#include <cheebow/audio/ui/Popups.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 /** A rotary control with its name above and value below, bound to a host parameter. */
@@ -26,13 +29,12 @@ public:
 
 private:
     juce::Label label;
-    juce::Slider slider;
+    fxui::kit::ValueSlider slider;
     juce::AudioProcessorValueTreeState::SliderAttachment attachment;
 };
 
 class FXtendAudioProcessorEditor final : public juce::AudioProcessorEditor,
-                                          private juce::Timer,
-                                          private juce::FocusChangeListener
+                                          private juce::Timer
 {
 public:
     explicit FXtendAudioProcessorEditor (FXtendAudioProcessor&);
@@ -45,11 +47,6 @@ private:
     using APVTS = juce::AudioProcessorValueTreeState;
 
     void timerCallback() override;
-
-    // Keeps the keyboard with the host: only a text field being typed into
-    // may hold the keyboard focus, so the host's key commands (space bar for
-    // play, and so on) keep working after a control has been clicked.
-    void globalFocusChanged (juce::Component* focusedComponent) override;
 
     void rebuildPresetList();
     void setSaveMode (bool shouldShow);
@@ -91,7 +88,7 @@ private:
 
     // Tempo and length
     juce::Label bpmLabel, timeSigLabel, lengthTitle, lengthInfo, manualBpmTitle;
-    juce::Slider manualBpmSlider;
+    fxui::kit::ValueSlider manualBpmSlider;
     juce::ComboBox lengthValueBox, lengthUnitBox;
     std::unique_ptr<APVTS::SliderAttachment> manualBpmAttachment;
     std::unique_ptr<APVTS::ComboBoxAttachment> lengthUnitAttachment;
@@ -113,15 +110,16 @@ private:
 
     // The window keeps one size; these switch what the middle of it shows.
     enum Page { presetsPage = 0, mainPage, mixerPage, advancedPage, numPages };
-    std::array<juce::TextButton, numPages> pageButtons;
+    fxui::kit::SegmentedControl pages;
     int currentPage = mainPage;
 
     // Footer
     juce::TextButton previewButton { "Preview" }, exportButton { "Export WAV" };
     fxtend::WavExportOptions exportOptions;
     std::unique_ptr<juce::FileChooser> fileChooser;
-    juce::ScopedMessageBox confirmSaveBox;         // "Replace preset?"
-    juce::ScopedMessageBox confirmReplaceBox;      // "Replace file?"
+    // "Replace preset?" and "Replace file?". If the host closes the window while
+    // one is open, it closes with the window and is never answered.
+    fxui::kit::DialogOwner dialogs { *this };
     juce::Label tailTitle, retriggerTitle, stoppedTitle, messageLabel;
     juce::ComboBox tailBox, retriggerBox, stoppedBox;
     std::unique_ptr<APVTS::ComboBoxAttachment> tailAttachment, retriggerAttachment, stoppedAttachment;
@@ -135,6 +133,11 @@ private:
     fxtend::RenderRequest lastRequest;
     bool hasRequest = false;
     int messageTicks = 0;
+
+    // Keeps the keyboard with the host: only a text field being typed into
+    // may hold the keyboard focus, so the host's key commands (space bar for
+    // play, and so on) keep working after a control has been clicked.
+    std::unique_ptr<fxui::kit::KeyboardFocusGuard> focusGuard;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FXtendAudioProcessorEditor)
 };
