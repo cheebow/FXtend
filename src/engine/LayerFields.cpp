@@ -114,6 +114,7 @@ namespace
         { "ampEnd",     "Amp End",     &S::ampEnd,     SK::continuous, 0.0f,   1.0f,    0.0f,   "",   "" },
         { "ampShape",   "Amp Curve",   &S::ampShape,   SK::choice,     0.0f,   2.0f,    0.0f,   "",   "Linear|Exponential|S-Curve" },
         { "ampTension", "Amp Tension", &S::ampTension, SK::continuous, -1.0f,  1.0f,    0.0f,   "",   "" },
+        { "align",      "Align",       &S::align,      SK::choice,     0.0f,   1.0f,    0.0f,   "",   "Start|End" },
     };
 }
 

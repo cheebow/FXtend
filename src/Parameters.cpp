@@ -7,7 +7,18 @@ namespace
 {
     constexpr int parameterVersion = 1;
 
-    juce::ParameterID pid (const juce::String& id)      { return { id, parameterVersion }; }
+    // Parameters added after 0.1.4 (each sample slot's Align). The Audio Unit
+    // wrapper lists parameters by this hint first, so a higher one keeps the
+    // parameters that were already there in the places they had.
+    constexpr int laterParameterVersion = 2;
+
+    juce::ParameterID pid (const juce::String& id, int version = parameterVersion)      { return { id, version }; }
+
+    /** Sample fields that came after the release: their parameters go after all the others. */
+    bool comesAfterRelease (const SampleField& field)
+    {
+        return juce::String (field.id) == "align";
+    }
 
     juce::StringArray splitChoices (const char* choices)
     {
@@ -134,7 +145,8 @@ juce::String ParamIDs::master (const MasterField& field)
 namespace
 {
     template <typename FieldType>
-    std::unique_ptr<juce::RangedAudioParameter> makeFieldParameter (const juce::String& id, const juce::String& name, const FieldType& field)
+    std::unique_ptr<juce::RangedAudioParameter> makeFieldParameter (const juce::String& id, const juce::String& name, const FieldType& field,
+                                                                    int version = parameterVersion)
     {
         using Kind = typename FieldType::Kind;
         const float defaultValue = getDefaultValue (field);
@@ -142,20 +154,20 @@ namespace
         switch (field.kind)
         {
             case Kind::toggle:
-                return std::make_unique<juce::AudioParameterBool> (pid (id), name, defaultValue >= 0.5f);
+                return std::make_unique<juce::AudioParameterBool> (pid (id, version), name, defaultValue >= 0.5f);
 
             case Kind::choice:
-                return std::make_unique<juce::AudioParameterChoice> (pid (id), name, splitChoices (field.choices), juce::roundToInt (defaultValue));
+                return std::make_unique<juce::AudioParameterChoice> (pid (id, version), name, splitChoices (field.choices), juce::roundToInt (defaultValue));
 
             case Kind::integer:
-                return std::make_unique<CheckedIntParameter> (pid (id), name, juce::roundToInt (field.min),
+                return std::make_unique<CheckedIntParameter> (pid (id, version), name, juce::roundToInt (field.min),
                                                               juce::roundToInt (field.max), juce::roundToInt (defaultValue));
 
             case Kind::continuous:
                 break;
         }
 
-        return std::make_unique<CheckedFloatParameter> (pid (id), name, makeRange (field.min, field.max, field.centre),
+        return std::make_unique<CheckedFloatParameter> (pid (id, version), name, makeRange (field.min, field.max, field.centre),
                                                         defaultValue, floatAttributes (field.unit));
     }
 }
@@ -203,7 +215,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         const juce::String prefix = "P" + juce::String (slot + 1) + " ";
 
         for (const auto& field : getSampleLayerFields())
-            group->addChild (makeFieldParameter (ParamIDs::sampleLayer (slot, field), prefix + field.name, field));
+            if (! comesAfterRelease (field))
+                group->addChild (makeFieldParameter (ParamIDs::sampleLayer (slot, field), prefix + field.name, field));
 
         layout.add (std::move (group));
     }
@@ -222,6 +235,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     const auto stoppedDefault = juce::JUCEApplicationBase::isStandaloneApp() ? StoppedNotes::full : StoppedNotes::gate;
     layout.add (std::make_unique<Choice> (pid (ParamIDs::stoppedNotes), "Notes While Stopped",
                                           splitChoices (stoppedNotesChoices), (int) stoppedDefault));
+
+    // Added after 0.1.4: each sample slot's Align. Last again, and with a
+    // higher version hint, so that every parameter a released version had
+    // keeps its position, in VST3 and in the Audio Unit parameter list.
+    for (int slot = 0; slot < numSampleLayers; ++slot)
+        for (const auto& field : getSampleLayerFields())
+            if (comesAfterRelease (field))
+                layout.add (makeFieldParameter (ParamIDs::sampleLayer (slot, field), "P" + juce::String (slot + 1) + " " + field.name,
+                                                field, laterParameterVersion));
+
     return layout;
 }
 

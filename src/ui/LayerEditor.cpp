@@ -43,7 +43,10 @@ namespace
         { "PLAY",   { "on", "mode", "level", "pan", "width", "pitch", "reverse", "" }, noGraph },
         { "TIME",   { "start", "end", "trimStart", "trimEnd", "fadeIn", "fadeOut", "", "" }, spanGraph },
         { "VOLUME", { "ampStart", "ampEnd", "ampShape", "ampTension", "", "", "", "" }, volumeGraph },
-        {}, {}, {}, {},
+        // Its own row: TIME is full (its last column is the span graph). The
+        // field is labelled with the mode it applies to: "ALIGN  One-shot: End".
+        { "ALIGN",  { "align", "", "", "", "", "", "", "" }, noGraph },
+        {}, {}, {},
     };
 
     constexpr Row masterRows[numRows] =
@@ -73,7 +76,7 @@ namespace
             { "filter", "Type" },        { "ampDecay", "Decay" },
             { "lfoShape", "Shape" },     { "lfoRateStart", "Rate From" }, { "lfoRateEnd", "Rate To" },
             { "compAmount", "Amount" },  { "compAttack", "Attack" },      { "compRelease", "Release" },
-            { "limiterBoost", "Boost" }, { "limiter", "On" },
+            { "limiterBoost", "Boost" }, { "limiter", "On" },          { "align", "One-shot" },
             { "widthLow", "Low" },       { "widthMid", "Mid" },           { "widthHigh", "High" },
             { "imagerLowHz", "Low / Mid" }, { "imagerHighHz", "Mid / High" },
             { "lfoPitch", "> Pitch" },   { "lfoCutoff", "> Filter" },     { "lfoAmp", "> Volume" },
@@ -271,6 +274,24 @@ void LayerEditor::refreshTabs()
 
 void LayerEditor::refreshRelevance()
 {
+    if (isSampleTab (selectedTab))
+    {
+        // Align only does something in One-shot: shown, but dimmed otherwise.
+        const auto* modeField = find (getSampleLayerFields(), "mode");
+        const int mode = juce::roundToInt (state.getRawParameterValue (ParamIDs::sampleLayer (sampleSlot, *modeField))->load());
+
+        if (mode == shownType)
+            return;
+
+        shownType = mode;
+
+        for (auto& control : controls)
+            if (control->field.id == "align")
+                control->setRelevant ((SampleMode) mode == SampleMode::oneShot);
+
+        return;
+    }
+
     if (selectedTab >= numSynthLayers)
         return;
 

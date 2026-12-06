@@ -305,6 +305,27 @@ TEST_CASE ("What is not damage is still accepted, as before", "[statesafety]")
         REQUIRE (processor.getCurrentPatch().fxType == source.getCurrentPatch().fxType);
     }
 
+    SECTION ("A sample slot's Align, added after 0.1.3, is not in older projects: it gets its default")
+    {
+        const auto* alignField = &getSampleLayerFields()[0];
+
+        for (const auto& field : getSampleLayerFields())
+            if (juce::String (field.id) == "align")
+                alignField = &field;
+
+        auto xml = stateXml (source);
+
+        for (int slot = 0; slot < numSampleLayers; ++slot)
+            xml->removeChildElement (parameterElement (*xml, ParamIDs::sampleLayer (slot, *alignField)), true);
+
+        setParameter (processor, ParamIDs::sampleLayer (2, *alignField), 1.0f);
+        restore (processor, *xml);
+
+        REQUIRE (processor.takeStateRejection().isEmpty());
+        REQUIRE (processor.getCurrentPresetName() == "Riser 02 Tonal");
+        REQUIRE_FALSE (processor.getCurrentPatch().samples[2].isEndAligned());
+    }
+
     SECTION ("A parameter saved without a value means its default (0.1.3 saves the one it added like this)")
     {
         auto xml = stateXml (source);
@@ -393,6 +414,18 @@ namespace
    #else
     constexpr bool allowKnownX86Rounding = false;
    #endif
+
+    /** A line of describeSound() for a sample slot's Align, which 0.1.0 did not have. */
+    bool isAlignLine (const juce::String& line)
+    {
+        for (const auto& field : getSampleLayerFields())
+            if (juce::String (field.id) == "align")
+                for (int slot = 0; slot < numSampleLayers; ++slot)
+                    if (line.startsWith (ParamIDs::sampleLayer (slot, field) + " "))
+                        return true;
+
+        return false;
+    }
 
     /** Whether two describeSound() lines are s1_level with the same bits, one shown as "-0.00" and the other as "0.00". */
     bool isKnownX86ZeroSign (const juce::String& actual, const juce::String& expected)
@@ -549,13 +582,16 @@ TEST_CASE ("States saved by FXtend 0.1.0 restore to exactly what 0.1.0 made of t
         REQUIRE (processor.takeStateRejection().isEmpty());
 
         // Line by line what 0.1.0 itself restored: the same bits in every
-        // parameter and curve point, the same samples. The one line 0.1.0 does
-        // not have is the parameter that did not exist yet.
+        // parameter and curve point, the same samples. The lines 0.1.0 does
+        // not have are the parameters that did not exist yet.
         auto actual = juce::StringArray::fromLines (describeSound (processor).trimEnd());
 
         for (int line = actual.size(); --line >= 0;)
-            if (actual[line].startsWith (juce::String (ParamIDs::stoppedNotes) + " "))
+            if (actual[line].startsWith (juce::String (ParamIDs::stoppedNotes) + " ") || isAlignLine (actual[line]))
                 actual.remove (line);
+
+        for (const auto& params : processor.getCurrentPatch().samples)
+            REQUIRE_FALSE (params.isEndAligned());          // added later: Start, as 0.1.0 played them
 
         // Every line, also after a difference, so that a failure lists them all.
         const auto differences = soundDifferences (actual, expected, allowKnownX86Rounding);
@@ -1272,3 +1308,42 @@ TEST_CASE ("Presets with values that are not numbers load without NaN, and the s
 }
 
 JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+
+TEST_CASE ("Parameters added after a release come after all the parameters that release had", "[statesafety][compatibility]")
+{
+    // Hosts that number parameters by position (VST3 indices, the Audio Unit
+    // parameter list) must find every earlier parameter where it was.
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+
+    // The order 0.1.0 had, from the parameter lines of its fixture...
+    juce::StringArray released;
+
+    for (const auto& line : juce::StringArray::fromLines (fixtureFolder().getChildFile ("v0.1.0/state-0.txt").loadFileAsString()))
+        if (line.contains (" = ") && ! line.startsWith ("preset name") && ! line.startsWith ("curve") && ! line.startsWith ("sample"))
+            released.add (line.upToFirstOccurrenceOf (" = ", false, false));
+
+    REQUIRE (released.size() == 264 - 1);       // all but Notes While Stopped (0.1.3)
+
+    // ...then Notes While Stopped (0.1.3), then the four Align (version hint 2).
+    juce::StringArray expected (released);
+    expected.add (ParamIDs::stoppedNotes);
+
+    for (int slot = 0; slot < numSampleLayers; ++slot)
+        expected.add ("p" + juce::String (slot + 1) + "_align");
+
+    juce::StringArray actual;
+
+    for (auto* parameter : static_cast<juce::AudioProcessor&> (processor).getParameters())
+    {
+        auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameter);
+        REQUIRE (withId != nullptr);
+        actual.add (withId->paramID);
+
+        INFO (withId->paramID);
+        REQUIRE (parameter->getVersionHint() == (withId->paramID.endsWith ("_align") ? 2 : 1));
+    }
+
+    REQUIRE (actual == expected);
+}

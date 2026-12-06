@@ -243,6 +243,11 @@ void SamplePanel::refresh()
                 colour = Colours::warning;
             }
         }
+        else if (info.headCutSeconds > 0.0)
+        {
+            status << "  head cut " << juce::String (info.headCutSeconds, 2) << " s";
+            colour = Colours::warning;
+        }
     }
 
     statusLabel.setText (status, juce::dontSendNotification);

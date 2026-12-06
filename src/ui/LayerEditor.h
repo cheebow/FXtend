@@ -49,7 +49,7 @@ private:
     juce::AudioProcessorValueTreeState& state;
     int selectedTab = 0;
     int sampleSlot = 0;
-    int shownType = -1;
+    int shownType = -1;                 // synth tabs: the layer type; sample tabs: the mode
     std::function<fxtend::Patch()> patchSource;
     fxtend::Patch shownPatch;
     juce::Rectangle<int> gridArea;

@@ -129,7 +129,8 @@ Software Instrument トラックに読み込み（AU Instruments > CHEEBOW > FXt
 5. 極端な長さ（例: 0.2 秒の素材を 8 小節）で `extreme stretch` の警告が出ること。
 6. プロジェクトを保存 → 元の WAV を別フォルダへ移動 → DAW を再起動して開く → 同じ音が鳴る。
 7. `~/Library/Application Support/FXtend/Samples` の該当ファイルも消した状態で開く → スロットに `Missing:` と表示され、シンセレイヤーは鳴る。`Load...` で同じファイルを指定すると復帰する。
-8. `File > Export Preset Package...` → 別の Mac（または Samples フォルダを空にした状態）で `Import Preset Package...` → サンプル込みで復元される。
+8. One-shot の `Align: End`（Advanced > Sample の ALIGN の行）を Cubase で（リリース前の確認。終点の位置、テンポの変化、Align の薄い表示、`head cut` の表示は自動の検証で確かめた。`development/ONESHOT_END_ALIGN_REPORT.md` §8）: 実際のリバースシンバルを 1 小節の Body で鳴らし、ピークが次の小節の頭に聞こえること（Fade Out 10 ms と 0 ms の聞こえ方）。Cubase のプロジェクトに保存して開き直し、Align が残ること。書き出し（オフライン）でも同じ位置で終わること。
+9. `File > Export Preset Package...` → 別の Mac（または Samples フォルダを空にした状態）で `Import Preset Package...` → サンプル込みで復元される。
 
 ### E. 書き出し
 
