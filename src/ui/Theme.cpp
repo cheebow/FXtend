@@ -163,28 +163,34 @@ void Theme::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int he
         return;
     }
 
+    // A value field in the series' style: the field of the combo boxes and buttons, and under the value the series'
+    // slider (an outline track, the accent's gradient from the start or, for a range around zero, from the middle, a round thumb).
     const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat();
-    const float alpha = slider.isEnabled() ? 1.0f : 0.35f;
+    const auto& tok = theme();
+    const float alpha = slider.isEnabled() ? 1.0f : tok.disabledAlpha;
+    const float radius = tok.controlRadius;
+    const bool hover = slider.isMouseOverOrDragging() && slider.isEnabled();
 
-    const float radius = theme().controlRadius;
-    g.setColour (Colours::control.withMultipliedAlpha (alpha));
+    g.setColour ((hover ? tok.panelRaised.brighter (tok.hoverBrighten) : tok.panelRaised).withMultipliedAlpha (alpha));
     g.fillRoundedRectangle (bounds, radius);
-    g.setColour (Colours::outline.withMultipliedAlpha (alpha));
+    g.setColour (tok.outline.withMultipliedAlpha (alpha));
     g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
 
-    g.saveState();
-    g.reduceClipRegion (bounds.withRight (position).toNearestInt());
-    g.setGradientFill (juce::ColourGradient (getAccent().withAlpha (0.22f * alpha), bounds.getX(), 0.0f,
-                                             theme().accentPartner.withAlpha (0.55f * alpha), juce::jmax (bounds.getX() + 1.0f, position), 0.0f, false));
-    g.fillRoundedRectangle (bounds, radius);
-    g.restoreState();
+    const auto track = juce::Rectangle<float> (bounds.getX() + 9.0f, bounds.getBottom() - 6.5f, bounds.getWidth() - 18.0f, 3.0f);
+    const float proportion = juce::jlimit (0.0f, 1.0f, (position - bounds.getX()) / juce::jmax (1.0f, bounds.getWidth()));
+    const float at = track.getX() + proportion * track.getWidth();
+    const bool bipolar = slider.getProperties()["bipolar"]
+                         || (slider.getMinimum() < 0.0 && juce::approximatelyEqual (slider.getMinimum(), -slider.getMaximum()));
+    const float from = bipolar ? track.getCentreX() : track.getX();
 
-    // A bright tick where the value is, so the bar reads as something to drag.
-    if (position > bounds.getX() + 2.0f && position < bounds.getRight() - 2.0f)
-    {
-        g.setColour (getAccent().withMultipliedAlpha (alpha));
-        g.fillRoundedRectangle (position - 1.5f, bounds.getBottom() - 6.0f, 3.0f, 5.0f, 1.2f);
-    }
+    g.setColour (tok.outline.withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (track, 1.5f);
+    g.setGradientFill (juce::ColourGradient (tok.accentGradientStart.withMultipliedAlpha (alpha), track.getX(), 0.0f,
+                                             tok.accentPartner.withMultipliedAlpha (alpha), track.getRight(), 0.0f, false));
+    g.fillRoundedRectangle (juce::Rectangle<float> (juce::jmin (from, at), track.getY(), std::abs (at - from), track.getHeight()), 1.5f);
+
+    g.setColour ((hover ? juce::Colours::white : tok.text).withMultipliedAlpha (alpha));
+    g.fillEllipse (at - 3.5f, track.getCentreY() - 3.5f, 7.0f, 7.0f);
 }
 
 void Theme::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool, bool)
@@ -225,6 +231,11 @@ juce::Label* Theme::createSliderTextBox (juce::Slider& slider)
     label->setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);
     label->setColour (juce::Label::textColourId, Colours::text);
     label->setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+
+    // In a value field, the value sits above the slider track
+    if (slider.getSliderStyle() == juce::Slider::LinearBar)
+        label->setBorderSize ({ 0, 4, 7, 4 });
+
     return label;
 }
 
