@@ -6,6 +6,8 @@
 
 FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**CheebowAudioKit SDK**、https://github.com/cheebow/CheebowAudioKit-SDK 、AGPL-3.0-or-later）の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに `SDK-MANIFEST.json` と全ファイルの SHA-256 を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。Kit のソースの写しは持たない。
 
+固定している SDK: 0.7.0（Kit の段階 6E-4。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` の追加だけ。0.5.0 以降の共通 UI `juce/` は、まだ使わない）。
+
 | 部品 | Kit から | FXtend に残すもの |
 |---|---|---|
 | ファイルの安全な保存（`src/SafeFile.*`） | 一時ファイルへの書き込み・fsync・名前の付け方（新規・確認済みの置き換え・上書き）、`moveFileAsNew`、`FolderLock`、`FileStamp`、書き込みの位置を戻す `seek` | juce::File / juce::Result の形、利用者に見える文面（0.1.4 と同じ）、鍵ファイル `.lock` と 3 秒の待ち、一時ファイルの名前 `.fxtend-<16 桁の 16 進>.tmp`、WAV とパッケージの書き出しのための 64 KB の書き込みの溜めとストリーム、保存ダイアログの「置き換える?」の判断（`needsExplicitReplaceQuestion`） |

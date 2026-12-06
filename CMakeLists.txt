@@ -30,9 +30,9 @@ option(FXTEND_COPY_PLUGIN_AFTER_BUILD "Install built plugins into the user plugi
 # 配布 (-DFXTEND_DISTRIBUTION_BUILD=ON、scripts/package-macos.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、自動コピーなし (FXtend に開発用の識別子はない)。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(FXTEND_KIT_SDK_VERSION "0.4.0")
-set(FXTEND_KIT_SDK_COMMIT "d4f31b70361374a7fb87ac039c2865f066505c80")
-set(FXTEND_KIT_SOURCE_COMMIT "02fd22a7f6bf71ba9ac7707e8eaaf54a589bf364")
+set(FXTEND_KIT_SDK_VERSION "0.7.0")
+set(FXTEND_KIT_SDK_COMMIT "e655dd235956c20b96a94e902387262e5d4e3d94")
+set(FXTEND_KIT_SOURCE_COMMIT "9e0c2554ba950752de0266da98ef36dc1ab46ff1")
 set(FXTEND_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-SDK.git" CACHE STRING
     "Git URL of the CheebowAudioKit SDK (the pinned commit decides the content)")
 option(FXTEND_DISTRIBUTION_BUILD "Distribution build (scripts/package-macos.sh): no auto-copy, the pinned SDK only" OFF)
