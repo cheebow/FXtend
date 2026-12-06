@@ -83,13 +83,13 @@
 §2 の `isAddedLater` で直したあと:
 
 ```
-FXtendTests: All tests passed (60548 assertions in 145 test cases)
+FXtendTests: All tests passed (60548 assertions in 145 test cases)   ← この時点。境界条件のテストを足したあとの最終の結果は §8.6
 ctest: 100% tests passed out of 2（FXtendTests、fxtend_no_test_hooks）
 ```
 
 ## 5. ビルドと安全の確認（CLAUDE.md の手順）
 
-- ビルドのフォルダー: `build-qa/align-end`（Git の管理外）。ログ: `build-qa/align-end.configure.log`、`build-qa/align-end.build.log`、`build-qa/align-end.build2.log`、`build-qa/align-end.build-all.log`
+- ビルドのフォルダー: `build-qa/align-end`（Git の管理外）。追加検証のあとの整理で消した。ログ（`align-end.configure.log`、`align-end.build*.log`）、CMakeCache の確認、`fxtend-kit-source.txt` は `build-qa/align-end-evidence` に残した（§9）。
 - CMake の引数は配列で渡した。`-DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF -DCMAKE_BUILD_TYPE=Release`。JUCE と Rubber Band は `build-dist/_deps` を参照した。
 - ビルドの前に `CMakeCache.txt` の2行を `grep -qx` で確かめた（どちらも `:BOOL=OFF`）。プラグインのターゲットのビルドの前にも、もう一度確かめた。
 - CheebowAudioKit は SDK から取得した（`fxtend-kit-source.txt` に `kind=sdk`、`head=8bfd0c8…`）。
@@ -243,6 +243,7 @@ Align は FXtend 固有の機能として扱い、CheebowAudioKit のコアと S
 ## 10. 統合
 
 - `oneshot-align` のコミット（c83f03f、c4e4ad0、4f7921e、51aa4e7、b1512da）を push し、CI が合格した（b1512da: 47637070031 success）あと、`main` へマージコミット b8b3846 で統合した。`main` の CI（公開の SDK）: 47638127645 **success**。
+- 統合のあとに、この報告に CI の結果を書いたコミット（1aa0b57、文書だけ）の CI は、結果を待たずに確認を止めた。コードは b8b3846 と同じ。
 - `main` への統合で、製品のサイト（`docs/`）と README の差は 0（GitHub Pages の再構築は走るが、内容は変わらない）。
 - 製品の版は 0.1.4 のまま。リリース、署名、公証、インストールはしていない。
 - 製品のサイト（`docs/`）と README は変えていない。利用者向けの説明は `development/RELEASE_NOTES_DRAFT.md` にあり、リリースのときに移す。
