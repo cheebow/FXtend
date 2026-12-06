@@ -30,9 +30,9 @@ option(FXTEND_COPY_PLUGIN_AFTER_BUILD "Install built plugins into the user plugi
 # 配布 (-DFXTEND_DISTRIBUTION_BUILD=ON、scripts/package-macos.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、自動コピーなし (FXtend に開発用の識別子はない)。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(FXTEND_KIT_SDK_VERSION "0.9.0")
-set(FXTEND_KIT_SDK_COMMIT "504490110bf89799e389581d85df63c52476db35")
-set(FXTEND_KIT_SOURCE_COMMIT "2217e0a90a480fd74cb9d172bab0c5a123b23a9c")
+set(FXTEND_KIT_SDK_VERSION "0.10.0")
+set(FXTEND_KIT_SDK_COMMIT "ea8f40822041b6e3822aa926479fbf0454c4d5d5")
+set(FXTEND_KIT_SOURCE_COMMIT "8db470fbcc5f36e0ec488a7bb2b65e2457a56844")
 set(FXTEND_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-SDK.git" CACHE STRING
     "Git URL of the CheebowAudioKit SDK (the pinned commit decides the content)")
 option(FXTEND_DISTRIBUTION_BUILD "Distribution build (scripts/package-macos.sh): no auto-copy, the pinned SDK only" OFF)
@@ -245,6 +245,7 @@ target_link_libraries(FXtend
         rubberband
         CheebowAudioKit::juce_ui    # 共通 UI (development/KIT.md)
         CheebowAudioKit::juce_parameters # 値でない文字列で今の値を動かさないパラメーター (development/KIT.md)
+        CheebowAudioKit::juce_preset_rules # プリセットの版と、版で決める置き換え・改名・削除の規則 (development/KIT.md)
     PUBLIC
         CheebowAudioKit::core
         juce::juce_recommended_config_flags

@@ -1,4 +1,6 @@
 #include "PresetManager.h"
+
+#include <cheebow/audio/plugin/PresetRevision.h>
 #include "FactoryPresets.h"
 #include "../SafeFile.h"
 #include "../Storage.h"
@@ -14,28 +16,17 @@ namespace
 {
     constexpr const char* folderName = "The preset folder";
 
-    juce::String revisionOf (const juce::String& fileName, const juce::MemoryBlock& bytes)
-    {
-        return juce::SHA256 (bytes.getData(), bytes.getSize()).toHexString() + ":" + fileName;
-    }
+    // The version of a preset ("<SHA-256 of the bytes>:<file name>", "unread:..." for a file that cannot be a
+    // preset) and the rules that decide by it - what may be replaced, whether it is still the version the user
+    // saw - are CheebowAudioKit's (cheebow/audio/plugin/PresetRevision.h, Kit stage 6F-8). The procedure (lock,
+    // read again, write), the names and the messages are FXtend's.
+    namespace revisions = cheebow::audio::presets;
+    using revisions::revisionOf;
 
     /** The version of whatever file has this name, readable as a preset or not. */
     juce::String revisionOfFile (const juce::File& file)
     {
-        const auto size = file.getSize();
-        juce::MemoryBlock bytes;
-
-        if (size > PresetSerializer::maxFileBytes || ! file.loadFileAsData (bytes))
-            return "unread:" + juce::String (size) + ":" + juce::String (file.getLastModificationTime().toMilliseconds()) + ":" + file.getFileName();
-
-        return revisionOf (file.getFileName(), bytes);
-    }
-
-    /** The file name a revision belongs to. */
-    juce::String fileNameOf (const juce::String& revision)
-    {
-        return revision.startsWith ("unread:") ? revision.fromLastOccurrenceOf (":", false, false)
-                                               : revision.fromFirstOccurrenceOf (":", false, false);
+        return revisions::revisionOfFile (file, PresetSerializer::maxFileBytes);
     }
 
     /** Reads a preset file: its bytes (never more than a preset can be) and what they say. */
@@ -296,7 +287,7 @@ PresetSaveResult PresetManager::saveUser (const juce::String& rawName, const Pre
         // A preset the caller meant to replace is gone: deleted or renamed
         // elsewhere. It is not quietly made again.
         const bool meantToReplaceThisName = intent.replaceRevision.isNotEmpty()
-                                            && fileNameOf (intent.replaceRevision).equalsIgnoreCase (fileFor (name).getFileName());
+                                            && revisions::fileNameOfRevision (intent.replaceRevision).equalsIgnoreCase (fileFor (name).getFileName());
 
         if (meantToReplaceThisName)
         {
@@ -310,13 +301,15 @@ PresetSaveResult PresetManager::saveUser (const juce::String& rawName, const Pre
         return result;
     }
 
-    if (intent.replaceRevision.isEmpty() || collision.revision != intent.replaceRevision)
-    {
-        // Not the version the caller has seen. If the user was just asked
-        // about another version, the answer no longer applies.
-        if (intent.confirmedByUser)
-            return failure ("\"" + collision.name + "\" was changed in another FXtend a moment ago; nothing was saved. Save again to decide.");
+    // Not the version the caller has seen? If the user was just asked about
+    // another version, the answer no longer applies.
+    const auto decision = revisions::decideReplace (collision.revision, intent.replaceRevision, intent.confirmedByUser);
 
+    if (decision == revisions::ReplaceDecision::changedSinceAsked)
+        return failure ("\"" + collision.name + "\" was changed in another FXtend a moment ago; nothing was saved. Save again to decide.");
+
+    if (decision == revisions::ReplaceDecision::askUser)
+    {
         PresetSaveResult result;
         result.status = PresetSaveResult::Status::needsConfirmation;
         result.name = collision.name;
@@ -396,10 +389,12 @@ juce::Result PresetManager::renameUser (int index, const juce::String& rawName, 
     refresh();
     const auto* current = findUserEntry (seen.file);
 
-    if (current == nullptr)
+    const auto version = revisions::compareWithSeen (current != nullptr ? &current->revision : nullptr, seen.revision);
+
+    if (version == revisions::SeenVersion::gone)
         return juce::Result::fail ("\"" + seen.name + "\" was deleted or renamed in another FXtend; nothing was changed.");
 
-    if (current->revision != seen.revision)
+    if (version == revisions::SeenVersion::changed)
         return juce::Result::fail ("\"" + seen.name + "\" was changed in another FXtend; it was not renamed. Please try again.");
 
     const auto source = current->file;
@@ -454,10 +449,12 @@ juce::Result PresetManager::deleteUser (int index)
     refresh();
     const auto* current = findUserEntry (seen.file);
 
-    if (current == nullptr)
+    const auto version = revisions::compareWithSeen (current != nullptr ? &current->revision : nullptr, seen.revision);
+
+    if (version == revisions::SeenVersion::gone)
         return juce::Result::fail ("\"" + seen.name + "\" was already deleted or renamed in another FXtend.");
 
-    if (current->revision != seen.revision)
+    if (version == revisions::SeenVersion::changed)
         return juce::Result::fail ("\"" + seen.name + "\" was changed in another FXtend; it was not deleted. Please try again.");
 
     if (! removeFile (current->file))
