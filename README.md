@@ -122,7 +122,7 @@ Apple Silicon と Intel の両方で動く形でビルドし、VST3、AU、ス�
 - **ビルド**: MSVC で通したことがないので、エラーや警告が出たら直す必要があります。Rubber Band は Mac では Accelerate を使っていますが、Windows では内蔵の FFT に切り替わります。Stretch の音と速さは確かめ直してください。
 - **インストーラ**: `scripts/package-macos.sh` に当たるものがありません。Inno Setup などで作ることになります。
 - **署名**: コード署名の証明書がないと、ダウンロードしたときに SmartScreen の警告が出ます。
-- **DAW での確認**: Windows の実機か仮想マシンで、[`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) の手順をやり直す必要があります。
+- **DAW での確認**: Windows の実機か仮想マシンで、[`development/TEST_PLAN.md`](development/TEST_PLAN.md) の手順をやり直す必要があります。
 
 Windows 機が手元になくても、ビルドと自動テストまでなら GitHub Actions の Windows ランナーで回せます。
 
@@ -140,13 +140,15 @@ src/preset/   プリセットの JSON 形式、Factory プリセット、自分�
 src/ui/       画面の部品
 src/          プラグインとしての外側（AudioProcessor / Editor / DAW に見せるパラメータ）
 tests/        DAW の代わりをする仕組みで、エンジンとプラグインを動かす自動テスト
+docs/         製品のサイト（GitHub Pages の配信元。HTML・画像・音源だけ）
+development/  開発の文書（テストの計画、CheebowAudioKit の導入の記録、品質改善の報告）。Pages には載せません
 ```
 
 レイヤーと Master の設定項目は、`src/engine/LayerFields.cpp` にある表 1 か所で決めています。DAW に見せるパラメータも、プリセットも、編集画面も、この表から作られます。
 
 **表の id と選択肢の並び順は、保存済みのデータと結びついています。項目を足すときは必ず末尾に足し、すでにあるものは変えないでください。**
 
-仕様は [`FXtend_SPEC.md`](FXtend_SPEC.md)、テストの計画と DAW での確認手順は [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) にあります。仕様と実装が違うところは、上の「まだできないこと・知っておいてほしいこと」にまとめています。
+仕様は [`FXtend_SPEC.md`](FXtend_SPEC.md)、テストの計画と DAW での確認手順は [`development/TEST_PLAN.md`](development/TEST_PLAN.md) にあります。仕様と実装が違うところは、上の「まだできないこと・知っておいてほしいこと」にまとめています。
 
 ## ロゴとアイコン
 

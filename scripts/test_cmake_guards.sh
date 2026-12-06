@@ -1,5 +1,5 @@
 #!/bin/bash
-# CMake の構成の検査 (docs/KIT.md)。CI と手元で実行する。プラグインはビルドしない (構成だけ)。
+# CMake の構成の検査 (development/KIT.md)。CI と手元で実行する。プラグインはビルドしない (構成だけ)。
 #   scripts/test_cmake_guards.sh [作業フォルダー]
 # 確かめること:
 #   - 自動コピー OFF の開発用の構成が、CheebowAudioKit SDK を固定したコミットで取得して確かめ (kind=sdk)、コピーの手順を作らない

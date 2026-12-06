@@ -14,7 +14,7 @@ namespace fxtend
 // parsing (cheebow::audio::strict, SDK 0.8.0, the default Policy: exponents of
 // five digits or more are refused). The rules are FXtend 0.1.4's: the Kit's
 // strict parsing was made from this code and FMLUME's and POLYBRISK's, and gives
-// the same bits for the same text (CheebowAudioKit K-8, its D-058; docs/KIT.md).
+// the same bits for the same text (CheebowAudioKit K-8, its D-058; development/KIT.md).
 namespace strict = cheebow::audio::strict;
 
 std::optional<double> parseDecimal (std::string_view text)                         { return strict::parseDecimal (text); }

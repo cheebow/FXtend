@@ -2,7 +2,7 @@
 
 2026-12-01
 
-`docs/MAINTENANCE_REVIEW.md` の R-1〜R-6 と N-5 を修正しました。あわせて、L-2（保存ダイアログが確認していないファイルの置換）と L-6（長さの欄の範囲外変換）にも対応しています。
+`development/MAINTENANCE_REVIEW.md` の R-1〜R-6 と N-5 を修正しました。あわせて、L-2（保存ダイアログが確認していないファイルの置換）と L-6（長さの欄の範囲外変換）にも対応しています。
 
 - LEGACY 7件の実装は、そのまま維持しています。再設計はしていません。
 - **意図して音が変わるのは1か所だけです（R-6）。** 準備済みで無音のプラグインに状態を復元した直後の、最初の発音です。それ以外の出力は、基準コミット `76cfdbf` のビルドとバイト単位で一致します（§3）。
@@ -180,7 +180,7 @@ exFAT への書き出しは、引き続きサポートします。方式は変�
 - **修正：** 管理サンプルの検証で、ファイルが空のあいだは最大3秒待ってから判定します（`SampleManager::checkManagedFile`）。異常終了で残った空ファイルは、待ったあとで、これまでどおり「壊れている」と報告されます。
 - **テスト：** APFS の上でも再現できるよう、名前を確保した瞬間に別のインスタンスの取り込みを始めるテストを足しました。exFAT の実ディスクでは、修正後に6回続けて成功しています。
 
-失敗の注入だけでは見つからなかった問題で、実ディスクでの実行が役に立ちました。手順を `docs/TEST_PLAN.md` に書き、`FXTEND_TEST_TEMP_DIR` でテストの一時フォルダーを別のディスクに置けるようにしています。
+失敗の注入だけでは見つからなかった問題で、実ディスクでの実行が役に立ちました。手順を `development/TEST_PLAN.md` に書き、`FXTEND_TEST_TEMP_DIR` でテストの一時フォルダーを別のディスクに置けるようにしています。
 
 ### 実ディスクでの実行結果
 
@@ -304,8 +304,8 @@ WAV・パッケージ・プリセットを各ディスクへ書き出した結�
 | `tests/PluginTestSupport.h` | `FXTEND_TEST_TEMP_DIR` | R-5 |
 | `tests/fixtures/baseline-nan/`、`tests/fixtures/README.md` | 旧ビルドが書いた `nan` の状態 | R-3 |
 | `CMakeLists.txt` | `RestoreLevelTests.cpp` の登録 | R-6 |
-| `docs/MAINTENANCE_REPORT.md` | 訂正（U-1 の原因、ファイル保護の保証範囲、exFAT、U-4 の範囲） | — |
-| `docs/TEST_PLAN.md` | exFAT のディスクでの確認手順、追加したテスト | — |
+| `development/MAINTENANCE_REPORT.md` | 訂正（U-1 の原因、ファイル保護の保証範囲、exFAT、U-4 の範囲） | — |
+| `development/TEST_PLAN.md` | exFAT のディスクでの確認手順、追加したテスト | — |
 
 `PresetGuardTests.cpp` と `tests/FileTestSupport.h` は、テストの安定化のための変更です（子プロセスを `posix_spawn` で起動し、開始と解放をファイルで合図します）。これは前回の報告のあと、レビューの前に入れたものです。
 
@@ -401,7 +401,7 @@ WAV・パッケージ・プリセットを各ディスクへ書き出した結�
 | 5 | LEGACY-004 数値入力。**L-6 を含む** | `src/Parameters.*`、`src/ui/FieldControl.cpp`、`src/ui/MixerView.h`、`PluginEditor.cpp` の値欄と長さの欄、`tests/NumberInputTests.cpp` |
 | 6 | LEGACY-012 開発用の出力 | `tests/DevelopmentFiles.h`、`tests/DevelopmentFilesTests.cpp`、`tests/PluginTests.cpp`、`tests/PresetTests.cpp`、`tests/SynthTests.cpp` |
 | 7 | **R-6 状態復元直後の音量（単独。意図して音が変わる）** | `src/engine/MasterFx.*`、`FxEngine.*` の `primeMasterIfIdle`、`PluginProcessor.*` のフラグと取り下げ、`tests/RestoreLevelTests.cpp`、`tests/RealtimeTests.cpp` の1ケース、`tests/StateSafetyTests.cpp` の最後のケースを「一致を要求」に変える変更、CMake 登録 |
-| 8 | 文書 | `docs/MAINTENANCE_REPORT.md`、`MAINTENANCE_REVIEW.md`、本書、`TEST_PLAN.md` |
+| 8 | 文書 | `development/MAINTENANCE_REPORT.md`、`MAINTENANCE_REVIEW.md`、本書、`TEST_PLAN.md` |
 
 - レビューの意見どおり、レビュー指摘の修正は該当する課題のコミットに入れ、R-6 だけを独立させました。#7 を戻せば、音は修正前（`76cfdbf`）と同じになります。
 - 前回の案の #4〜#6（WAV、プリセット、状態）は、`PluginProcessor.cpp` と `PluginEditor.cpp` の中で接しているので、1つにまとめました。レビューが許容した範囲です。

@@ -107,7 +107,7 @@ TEST_CASE ("A block longer than announced gives the audio the whole block should
     //
     // "Room for it" is what the code before this fix made by allocating in
     // the audio callback. The comparison with that code itself, for every
-    // factory preset, is in docs/MAINTENANCE_REPORT.md; here the pieces are
+    // factory preset, is in development/MAINTENANCE_REPORT.md; here the pieces are
     // checked against the plain case they must agree with.
     for (const auto& preset : getFactoryPresets())
     {

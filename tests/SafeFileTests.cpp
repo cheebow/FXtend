@@ -763,7 +763,7 @@ TEST_CASE ("On a disk like exFAT a reserved name is only filled if it is still t
         {
             SafeFileWriter writer (target);
             REQUIRE (writeText (writer, "mine"));
-            REQUIRE (writer.publishAsNew().status == PublishResult::Status::targetExists);   // another file has the name now (0.1.4 said failed; docs/KIT.md)
+            REQUIRE (writer.publishAsNew().status == PublishResult::Status::targetExists);   // another file has the name now (0.1.4 said failed; development/KIT.md)
         }
 
         REQUIRE (target.loadFileAsString() == "somebody else's file");      // not replaced, and not removed afterwards
@@ -783,7 +783,7 @@ TEST_CASE ("On a disk like exFAT a reserved name is only filled if it is still t
         {
             SafeFileWriter writer (target);
             REQUIRE (writeText (writer, "mine"));
-            REQUIRE (writer.publishAsNew().status == PublishResult::Status::targetExists);   // another file has the name now (0.1.4 said failed; docs/KIT.md)
+            REQUIRE (writer.publishAsNew().status == PublishResult::Status::targetExists);   // another file has the name now (0.1.4 said failed; development/KIT.md)
         }
 
         REQUIRE (target.existsAsFile());
@@ -813,7 +813,7 @@ TEST_CASE ("On a disk like exFAT a reserved name is only filled if it is still t
         {
             SafeFileWriter writer (target);
             REQUIRE (writeText (writer, "mine"));
-            REQUIRE (writer.publishAsNew().status == PublishResult::Status::targetExists);   // another file has the name now (0.1.4 said failed; docs/KIT.md)
+            REQUIRE (writer.publishAsNew().status == PublishResult::Status::targetExists);   // another file has the name now (0.1.4 said failed; development/KIT.md)
         }
 
         REQUIRE (target.loadFileAsString() == "written by something else");
@@ -853,7 +853,7 @@ TEST_CASE ("On a disk like exFAT a reserved name is only filled if it is still t
         REQUIRE (secondResult.wasOk());
         REQUIRE (secondRef.id == firstRef.id);
         REQUIRE (SampleManager::hashFile (first.getManagedFile (firstRef)) == firstRef.id);
-        // the one sample, and - on such a disk only - the folder's lock file, taken to reserve the name (docs/KIT.md)
+        // the one sample, and - on such a disk only - the folder's lock file, taken to reserve the name (development/KIT.md)
         REQUIRE (samples.getNumberOfChildFiles (juce::File::findFiles, "*.wav") == 1);
         REQUIRE (samples.getChildFile (".lock").existsAsFile());
     }
@@ -940,7 +940,7 @@ TEST_CASE ("Which files the user has to be asked about again before they are rep
 }
 
 //==============================================================================
-// On the CheebowAudioKit SDK's Core (docs/KIT.md): what has to stay as it was in 0.1.4.
+// On the CheebowAudioKit SDK's Core (development/KIT.md): what has to stay as it was in 0.1.4.
 
 TEST_CASE ("The folder lock is 0.1.4's: the file .lock, a wait of 3 seconds for an older FXtend that holds it, and the same message", "[safefile][kit]")
 {

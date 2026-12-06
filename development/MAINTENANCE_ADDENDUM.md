@@ -110,7 +110,7 @@
 | `src/NumberText.cpp` | 引用符の種類を覚える（15行） |
 | `src/NumberText.h` | 関数の説明（4行） |
 | `tests/StateSafetyTests.cpp` | 回帰テスト（追加だけ。43行） |
-| `docs/MAINTENANCE_ADDENDUM.md` | 本書 |
+| `development/MAINTENANCE_ADDENDUM.md` | 本書 |
 
 ## 5. 互換性への影響
 

@@ -1,4 +1,4 @@
-# Build and test (macOS). FXtend had no CI before (docs/KIT.md).
+# Build and test (macOS). FXtend had no CI before (development/KIT.md).
 #   - Configure: auto-copy OFF, passed as separate arguments (FXTEND_COPY_PLUGIN_AFTER_BUILD defaults to ON). The
 #     CheebowAudioKit SDK is fetched from its public repository at the commit pinned in CMakeLists.txt, and its
 #     SDK-MANIFEST.json and the SHA-256 of every file are checked (fxtend-kit-source.txt: kind=sdk)

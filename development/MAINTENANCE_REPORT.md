@@ -319,7 +319,7 @@ ASan / TSan の下では `malloc_logger` が呼ばれないため、直接の `m
 | `src/ui/FieldControl.cpp`、`src/ui/MixerView.h` | スライダーの値欄の検証 |
 | `CMakeLists.txt` | 新しいソースとテストの登録、テスト用 fixture のパス。**ビルド設定、依存、バージョン、識別子は変えていません** |
 
-**テストと文書**：§7 のファイル、`tests/PluginTestSupport.h`、`tests/FileTestSupport.h`、`tests/DevelopmentFiles.h`、`tests/ExportTests.cpp`、`tests/PluginTests.cpp`、`tests/PresetTests.cpp`、`tests/SynthTests.cpp`、`docs/TEST_PLAN.md`、本書。
+**テストと文書**：§7 のファイル、`tests/PluginTestSupport.h`、`tests/FileTestSupport.h`、`tests/DevelopmentFiles.h`、`tests/ExportTests.cpp`、`tests/PluginTests.cpp`、`tests/PresetTests.cpp`、`tests/SynthTests.cpp`、`development/TEST_PLAN.md`、本書。
 
 ## 9. 既存プリセットと DAW プロジェクトへの互換性
 
@@ -519,7 +519,7 @@ JUCE の APVTS は、復元する値が現在値と丸め誤差の範囲で同�
 | 6 | LEGACY-010 / 011 状態 | `PluginProcessor.*` の状態の検証・ロック・カーブの表記・拒否の表示、`PluginEditor.cpp` の表示、`tests/StateSafetyTests.cpp`、`tests/fixtures/` |
 | 7 | LEGACY-004 数値入力 | `src/Parameters.*`、`src/ui/FieldControl.cpp`、`src/ui/MixerView.h`、`PluginEditor.cpp` の値欄と長さの欄、`tests/NumberInputTests.cpp` |
 | 8 | LEGACY-012 開発用の出力 | `tests/DevelopmentFiles.h`、`tests/DevelopmentFilesTests.cpp`、`tests/PluginTests.cpp`、`tests/PresetTests.cpp`、`tests/SynthTests.cpp` |
-| 9 | 文書 | `docs/MAINTENANCE_REPORT.md`、`docs/TEST_PLAN.md` |
+| 9 | 文書 | `development/MAINTENANCE_REPORT.md`、`development/TEST_PLAN.md` |
 
 注意点：
 

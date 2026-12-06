@@ -15,7 +15,7 @@ option(FXTEND_BUILD_TESTS "Build the engine test suite" ON)
 option(FXTEND_COPY_PLUGIN_AFTER_BUILD "Install built plugins into the user plugin folders" ON)
 
 # ---------------------------------------------------------------------------
-# CheebowAudioKit SDK (Core と共通 UI。docs/KIT.md)
+# CheebowAudioKit SDK (Core と共通 UI。development/KIT.md)
 # ---------------------------------------------------------------------------
 # 安全なファイルの書き込み・フォルダーのロック (SafeFile、FolderLock) と、JUCE の JSON パーサーへ渡す前の数値の検査
 # (jsonHasUnsafeNumber) は、CheebowAudioKit の Core を使う (JUCE に依存しない。JUCE は下のものだけ)。CheebowAudioKit は
@@ -85,7 +85,7 @@ endif()
 # ---------------------------------------------------------------------------
 # CheebowAudioKit SDK の取得と検証 (固定と配布用ビルドの前提の検査は、JUCE の取得より前。上)
 # ---------------------------------------------------------------------------
-# 共通 UI (CheebowAudioKit::juce_ui) は FXtend の JUCE (上で取得済み) でコンパイルする (docs/KIT.md の「共通 UI」)
+# 共通 UI (CheebowAudioKit::juce_ui) は FXtend の JUCE (上で取得済み) でコンパイルする (development/KIT.md の「共通 UI」)
 set(CHEEBOW_KIT_WITH_JUCE ON CACHE BOOL "FXtend uses the Kit's Core and its common UI (built with FXtend's JUCE)" FORCE)
 FetchContent_Declare(CheebowAudioKit GIT_REPOSITORY "${FXTEND_KIT_SDK_REPOSITORY}" GIT_TAG "${FXTEND_KIT_SDK_COMMIT}" EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(CheebowAudioKit)
@@ -243,7 +243,7 @@ target_link_libraries(FXtend
         juce::juce_cryptography
         juce::juce_dsp
         rubberband
-        CheebowAudioKit::juce_ui    # 共通 UI (docs/KIT.md)
+        CheebowAudioKit::juce_ui    # 共通 UI (development/KIT.md)
     PUBLIC
         CheebowAudioKit::core
         juce::juce_recommended_config_flags

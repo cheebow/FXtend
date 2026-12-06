@@ -1,4 +1,4 @@
-// The editor on the CheebowAudioKit common UI (docs/KIT.md): the CHEEBOW series
+// The editor on the CheebowAudioKit common UI (development/KIT.md): the CHEEBOW series
 // design with FXtend's accent per FX type, and controls that respond as they always have.
 #include "PluginTestSupport.h"
 #include "PluginEditor.h"

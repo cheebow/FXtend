@@ -31,7 +31,7 @@ namespace fxtend
 
     The work is done by the CheebowAudioKit SDK's Core (cheebow/audio/SafeFile.h,
     cheebow/audio/FolderLock.h; the commit is pinned in CMakeLists.txt;
-    docs/DECISIONS.md). What stays here is FXtend's: juce::File and juce::Result,
+    CheebowAudioKit's DECISIONS.md). What stays here is FXtend's: juce::File and juce::Result,
     the messages the user sees (as in 0.1.4), the lock file ".lock" and its wait
     of 3 seconds (the same lock as 0.1.4, so old and new versions exclude each
     other), the temporary name ".fxtend-<16 hex digits>.tmp", the buffered stream

@@ -2,7 +2,7 @@
 
 ## ビルドと検証：インストール済みプラグインを変えない
 
-`FXTEND_COPY_PLUGIN_AFTER_BUILD` の既定値は `ON` です。有効なままビルドすると、ビルドの最後に `~/Library/Audio/Plug-Ins` へ AU と VST3 がインストールされます。2026-12-01 に、引数の渡し方の誤りでこれが起きました（`docs/MAINTENANCE_COMPLETION_REPORT.md` §8）。
+`FXTEND_COPY_PLUGIN_AFTER_BUILD` の既定値は `ON` です。有効なままビルドすると、ビルドの最後に `~/Library/Audio/Plug-Ins` へ AU と VST3 がインストールされます。2026-12-01 に、引数の渡し方の誤りでこれが起きました（`development/MAINTENANCE_COMPLETION_REPORT.md` §8）。
 
 検証用のビルドでは、必ず次の順に行います。
 
@@ -37,7 +37,7 @@
 
 テストだけが必要な場合は、`--target FXtendTests` でテストだけをビルドする（プラグインのコピーは走らない）。
 
-## CheebowAudioKit SDK への依存（docs/KIT.md）
+## CheebowAudioKit SDK への依存（development/KIT.md）
 
 - ファイルの安全な保存とフォルダーのロック（SafeFile）と、JSON の数値の検査は CheebowAudioKit SDK の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに中身を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。SDK の側を直接直さない（直すのは CheebowAudioKit の開発リポジトリー）。
 - `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` は使わない（SDK を取得できない）。公開前の SDK は `-DFXTEND_KIT_SDK_REPOSITORY=file://<ローカルの SDK のリポジトリー>`、Kit と一緒に変えるときだけ `-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=<手元の CheebowAudioKit>`。配布用ビルド（`-DFXTEND_DISTRIBUTION_BUILD=ON`、`scripts/package-macos.sh`）は手元の Kit・切断・自動コピーを拒否する（`scripts/test_cmake_guards.sh`）。

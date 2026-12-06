@@ -10,7 +10,7 @@
 namespace fxui
 {
 
-/** The CheebowAudioKit common UI (docs/KIT.md). */
+/** The CheebowAudioKit common UI (development/KIT.md). */
 namespace kit = cheebow::audio::ui;
 
 namespace Colours

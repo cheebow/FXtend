@@ -19,7 +19,7 @@ struct TempStorage
 {
     /** Where the folders are made: the system's temporary folder, or the one
         named by FXTEND_TEST_TEMP_DIR - to run the tests on another disk, such
-        as an exFAT disk image (see docs/TEST_PLAN.md). */
+        as an exFAT disk image (see development/TEST_PLAN.md). */
     static juce::File parentFolder()
     {
         const char* chosen = std::getenv ("FXTEND_TEST_TEMP_DIR");

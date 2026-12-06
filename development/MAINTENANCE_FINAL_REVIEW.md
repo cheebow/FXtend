@@ -2,7 +2,7 @@
 
 2026-12-01
 
-対象：基準コミット `76cfdbfdf4124f3e93b5887f92514787ec2574f8` に対する未コミットの変更のうち、`docs/MAINTENANCE_REVIEW.md` の指摘（R-1〜R-6、N-5、L-2、L-6）への修正。参照した資料は `MAINTENANCE_REPORT.md`、`MAINTENANCE_REVIEW.md`、`MAINTENANCE_FIX_REPORT.md` です。
+対象：基準コミット `76cfdbfdf4124f3e93b5887f92514787ec2574f8` に対する未コミットの変更のうち、`development/MAINTENANCE_REVIEW.md` の指摘（R-1〜R-6、N-5、L-2、L-6）への修正。参照した資料は `MAINTENANCE_REPORT.md`、`MAINTENANCE_REVIEW.md`、`MAINTENANCE_FIX_REPORT.md` です。
 
 ## 0. 判定
 
@@ -204,7 +204,7 @@ exFAT での実測（macOS 26。APFS と比較）：
 
 - **R-6 を独立させる（#7）のは、そのままにしてください。** 分ける先は、`MasterFx.*`、`FxEngine.*` の `primeMasterIfIdle` と `primeMasterRequested`（`process` の中の2か所を含む）、`PluginProcessor.*` のフラグ5か所、`RestoreLevelTests.cpp`、`RealtimeTests.cpp` の1ケースです。行としては小さく、hunk で分けられます。
 - **`StateSafetyTests` の最後のケースは、#4 では入れず、#7 で足すほうが単純です。** 報告書の案は、#4 の時点で「差を警告として出す」古い形に戻すものですが、それは中間コミットのために、今どこにもない版を書き直すことになります。#4 でそのケースを省き、#7 で最終の形（一致を要求）を足せば、どのコミットにも検証済みのコードだけが入ります。
-- **本書（`docs/MAINTENANCE_FINAL_REVIEW.md`）は、#8（文書）に含めてください。**
+- **本書（`development/MAINTENANCE_FINAL_REVIEW.md`）は、#8（文書）に含めてください。**
 - **中間コミットのビルドは、まだ確かめられていません。** 1つ積むごとに、別フォルダーでビルドして該当のテストを通してください（報告書のとおり）。最後のコミットの木が、今の作業ツリーと1バイトも違わないこと（`git diff` が空）も確かめてください。
 - **分割に手間がかかりすぎる場合の代案。** 守るべきなのは「R-6 が単独で戻せること」だけです。#1〜#6 をまとめて「R-6 以外」「R-6」「文書」の3つにしても、問題ありません。#3〜#5 は `PluginProcessor.cpp` と `PluginEditor.cpp` の中で接しているので、無理に分ける必要はありません。
 - バージョンの変更は、コミットと手動検証のあとの、別のコミットにしてください（`CMakeLists.txt` は 0.1.3 のままです）。

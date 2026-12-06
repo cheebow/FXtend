@@ -18,7 +18,7 @@ namespace fxtend
 
     The parsing below is a thin layer over the CheebowAudioKit SDK's strict
     number parsing (cheebow/audio/StrictNumberText.h, SDK 0.8.0), with the same
-    rules as before; floatToText is FXtend's own (docs/KIT.md). The Kit's lenient
+    rules as before; floatToText is FXtend's own (development/KIT.md). The Kit's lenient
     NumberText / ValueText are not used: they accept spaces and underflow. */
 
 /** The number, when the whole text is one decimal number - [+-] digits

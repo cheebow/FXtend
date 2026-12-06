@@ -1,5 +1,5 @@
 #!/bin/sh
-# The plug-in's binaries must not contain file-writing test hooks (docs/KIT.md).
+# The plug-in's binaries must not contain file-writing test hooks (development/KIT.md).
 #   no_test_hooks.sh <test program (the control)> <plug-in binary>...
 # The control has the CheebowAudioKit injection points (its marker is the name of the temporary file they collide with);
 # the plug-in has neither those nor 0.1.4's own (".fxtend-collision.tmp").
