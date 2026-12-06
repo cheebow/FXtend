@@ -22,6 +22,8 @@ struct SampleSlotInfo
     bool stretchReady = false;      // the stretched audio for the current length is ready
     bool stretchExtreme = false;    // ratio outside 0.25x .. 8x: quality not guaranteed
     double stretchRatio = 1.0;
+
+    double headCutSeconds = 0.0;    // One-shot, Align End: how much of the sample's start is not heard
 };
 
 class FXtendAudioProcessor final : public juce::AudioProcessor,
@@ -209,6 +211,7 @@ private:
         fxtend::SampleData::Ptr stretched;
         fxtend::StretchJob stretchedJob;       // what `stretched` was rendered for
         fxtend::StretchJob wantedJob;          // what the current settings ask for
+        double headCutSeconds = 0.0;           // see SampleSlotInfo
     };
 
     class StretchWorker;

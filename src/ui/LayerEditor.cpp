@@ -41,7 +41,7 @@ namespace
     constexpr Row sampleRows[numRows] =
     {
         { "PLAY",   { "on", "mode", "level", "pan", "width", "pitch", "reverse", "" }, noGraph },
-        { "TIME",   { "start", "end", "trimStart", "trimEnd", "fadeIn", "fadeOut", "", "" }, spanGraph },
+        { "TIME",   { "start", "end", "trimStart", "trimEnd", "fadeIn", "fadeOut", "align", "" }, spanGraph },
         { "VOLUME", { "ampStart", "ampEnd", "ampShape", "ampTension", "", "", "", "" }, volumeGraph },
         {}, {}, {}, {},
     };
@@ -271,6 +271,24 @@ void LayerEditor::refreshTabs()
 
 void LayerEditor::refreshRelevance()
 {
+    if (isSampleTab (selectedTab))
+    {
+        // Align only does something in One-shot: shown, but dimmed otherwise.
+        const auto* modeField = find (getSampleLayerFields(), "mode");
+        const int mode = juce::roundToInt (state.getRawParameterValue (ParamIDs::sampleLayer (sampleSlot, *modeField))->load());
+
+        if (mode == shownType)
+            return;
+
+        shownType = mode;
+
+        for (auto& control : controls)
+            if (control->field.id == "align")
+                control->setRelevant ((SampleMode) mode == SampleMode::oneShot);
+
+        return;
+    }
+
     if (selectedTab >= numSynthLayers)
         return;
 

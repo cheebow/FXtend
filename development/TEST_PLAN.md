@@ -129,7 +129,8 @@ Software Instrument トラックに読み込み（AU Instruments > CHEEBOW > FXt
 5. 極端な長さ（例: 0.2 秒の素材を 8 小節）で `extreme stretch` の警告が出ること。
 6. プロジェクトを保存 → 元の WAV を別フォルダへ移動 → DAW を再起動して開く → 同じ音が鳴る。
 7. `~/Library/Application Support/FXtend/Samples` の該当ファイルも消した状態で開く → スロットに `Missing:` と表示され、シンセレイヤーは鳴る。`Load...` で同じファイルを指定すると復帰する。
-8. `File > Export Preset Package...` → 別の Mac（または Samples フォルダを空にした状態）で `Import Preset Package...` → サンプル込みで復元される。
+8. One-shot の `Align: End`（Advanced > Sample > TIME）: リバースしたシンバル（1 秒程度）を 1 小節の Body で鳴らし、ピークが次の小節の頭にぴったり来ること。Body より長い素材では状態の表示に `head cut` が警告色で出て、頭が切れても終わりが小節の頭に合うこと。Mode を One-shot 以外にすると Align が薄く表示されること。テンポのオートメーションで、鳴っている間にテンポを変えても終わりが合うこと。
+9. `File > Export Preset Package...` → 別の Mac（または Samples フォルダを空にした状態）で `Import Preset Package...` → サンプル込みで復元される。
 
 ### E. 書き出し
 

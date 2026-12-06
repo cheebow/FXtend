@@ -150,8 +150,9 @@ using namespace fxtest;
 
 namespace
 {
-    /** A demanding patch: every synth layer, four sample layers, delay and reverb. */
-    Patch heavyPatch()
+    /** A demanding patch: every synth layer, four sample layers, delay and reverb.
+        endAligned: the one-shot layer (slot 4) finishes at the layer's end (Align End). */
+    Patch heavyPatch (bool endAligned = false)
     {
         Patch patch = makeTemplate (FxType::impact);
         patch.tailMode = TailMode::natural;
@@ -169,6 +170,7 @@ namespace
             patch.samples[i].levelDb = -12.0f;
         }
 
+        patch.samples[3].align = endAligned ? 1.0f : 0.0f;
         return patch;
     }
 }
@@ -356,7 +358,7 @@ TEST_CASE ("The engine never allocates memory while processing", "[realtime]")
         if (block % 200 == 150)
         {
             Patch next = presets[(size_t) (block / 200) % presets.size()].patch;
-            next.samples = heavyPatch().samples;
+            next.samples = heavyPatch ((block / 200) % 2 == 1).samples;     // Align Start and End in turn
             engine.setPatch (next);
         }
 
@@ -439,7 +441,7 @@ TEST_CASE ("The engine never allocates or frees memory in blocks longer than ann
     settings.lengthValue = 1.0;
     settings.retrigger = RetriggerMode::overlap;
     engine.setSettings (settings);
-    engine.setPatch (heavyPatch());
+    engine.setPatch (heavyPatch (true));      // with an End-aligned one-shot
     engine.prepare (48000.0, 64);
 
     // Everything the test itself needs is made before the watch starts.

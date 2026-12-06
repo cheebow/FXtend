@@ -12,7 +12,13 @@ namespace fxtend
     Stretch and Resample read through their audio in step with the voice
     progress, so they always arrive at the end of the region exactly at the
     layer's end, whatever the tempo does. Loop and One-shot play at the
-    sample's own speed and are simply cut (with a fade) at the layer's end. */
+    sample's own speed and are simply cut (with a fade) at the layer's end.
+
+    One-shot with Align = End also plays at the sample's own speed, but is
+    placed so that its last frame falls on the layer's end: it stays silent
+    until then, or starts part-way into the sample if the sample is longer
+    than the layer. Like Stretch and Resample it is held to the host timeline,
+    so a tempo change during the layer nudges its speed and the end still lands. */
 class SampleLayer
 {
 public:
@@ -41,6 +47,7 @@ private:
     double sampleRate = 44100.0;
     Stage stage = Stage::waiting;
     std::int64_t samplesPlayed = 0;
+    std::int64_t samplesHeard = 0;      // samples actually read from the audio (End-aligned fade-in)
 
     // What is being read, as decided at the last control point.
     const SampleData* rawInUse = nullptr;
@@ -50,6 +57,7 @@ private:
     double regionLength = 0.0;          // frames
     bool reversed = false;
     bool phaseLocked = true;
+    bool endAligned = false;            // One-shot that finishes at the layer's end
     bool looping = false;
     double loopCrossfade = 0.0;         // frames
     bool firstLoopCycle = true;

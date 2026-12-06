@@ -147,8 +147,11 @@ struct SampleLayerParams
     float ampShape = 0.0f;
     float ampTension = 0.0f;
 
+    float align = 0.0f;             // One-shot only: 0 = Start (from the layer's start), 1 = End (finishes at its end)
+
     bool isEnabled() const noexcept             { return enabled >= 0.5f; }
     bool isReversed() const noexcept            { return reverse >= 0.5f; }
+    bool isEndAligned() const noexcept          { return align >= 0.5f; }
     SampleMode getMode() const noexcept         { return (SampleMode) (int) (mode + 0.5f); }
 
     float ampAt (float x) const noexcept

@@ -41,6 +41,7 @@ void SampleLayer::start() noexcept
 {
     stage = Stage::waiting;
     samplesPlayed = 0;
+    samplesHeard = 0;
     buffer = nullptr;
     rawInUse = stretchedInUse = nullptr;
     needsReposition = true;
@@ -72,6 +73,7 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
     {
         stage = Stage::playing;
         samplesPlayed = 0;
+        samplesHeard = 0;
         endingSamples = 0;
         firstLoopCycle = true;
         needsReposition = true;
@@ -136,6 +138,7 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
     }
 
     phaseLocked = mode == SampleMode::stretch || mode == SampleMode::resample;
+    endAligned = mode == SampleMode::oneShot && params.isEndAligned();
     looping = mode == SampleMode::loop;
 
     const double x = std::clamp (progress, 0.0, 1.0);
@@ -151,6 +154,32 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
             position = target;
 
         increment = std::max (0.0, nominal + (target - position) / resyncSamples);
+    }
+    else if (endAligned)
+    {
+        // The sample's own speed, placed so that its last frame is read just
+        // as the layer ends. A negative position is time still to wait; a
+        // positive one at the layer's start means the head is cut off.
+        const double nominal = data.sampleRate / sampleRate * std::pow (2.0, (double) params.pitch / 12.0);
+        const double target = regionLength - remainingSamples * nominal;
+
+        if (needsReposition || position < 0.0)
+        {
+            // Not heard yet (or the audio was swapped): simply be where it should be.
+            position = target;
+            increment = nominal;
+        }
+        else
+        {
+            // Sounding: read what is left of the sample in the time that is left.
+            // At a steady tempo that is exactly the sample's own speed; after a
+            // tempo change the difference is spread over the rest of the layer,
+            // so the speed shifts smoothly and the end still lands. (A seek or
+            // a loop in the host ends the voice, so nothing larger ever needs a jump.)
+            increment = std::max (0.0, regionLength - position) / std::max (1.0, remainingSamples);
+        }
+
+        remainingSamples = std::min (remainingSamples, std::max (0.0, regionLength - position) / std::max (1.0e-9, increment));
     }
     else
     {
@@ -177,7 +206,12 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
     float amp = std::max (0.0f, params.ampAt ((float) x));
 
     if (params.fadeInMs > 0.0f)
-        amp *= (float) std::min (1.0, (double) (samplesPlayed + numSamples) / (params.fadeInMs * 0.001 * sampleRate));
+    {
+        // An End-aligned layer fades in from where its audio starts, which may
+        // be well after the layer itself has started.
+        const auto faded = endAligned ? samplesHeard : samplesPlayed;
+        amp *= (float) std::min (1.0, (double) (faded + numSamples) / (params.fadeInMs * 0.001 * sampleRate));
+    }
 
     if (params.fadeOutMs > 0.0f)
         amp *= (float) std::min (1.0, remainingSamples / (params.fadeOutMs * 0.001 * sampleRate));
@@ -260,9 +294,16 @@ void SampleLayer::render (float* left, float* right, int numSamples) noexcept
                 b = b * mix + tailB * (1.0f - mix);
             }
         }
+        else if (position < 0.0)
+        {
+            // End-aligned and not there yet: silent, but keeping time.
+        }
         else if (position < regionLength)
         {
             readFrame (position, a, b);
+
+            if (endAligned)
+                ++samplesHeard;
         }
         else if (! phaseLocked)
         {

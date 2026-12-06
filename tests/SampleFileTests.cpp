@@ -512,3 +512,52 @@ TEST_CASE ("An offline bounce waits for the stretch renders of the tempo it is r
     REQUIRE (playback.lastAudible > 460800 - 960);
     REQUIRE (estimateFrequency (playback.left, 48000, 420000, 48000.0) == Catch::Approx (440.0).epsilon (0.005));
 }
+
+TEST_CASE ("Align End: the editor is told how much of a too-long sample is cut, and presets keep the setting", "[samplefile][plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    FakePlayHead playHead;
+
+    const auto file = storage.root.getChildFile ("cymbal.wav");
+    writeSineFile (file, 3.0, 440.0);
+    REQUIRE (processor.loadSample (0, file).wasOk());
+
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("mode")), (float) (int) SampleMode::oneShot);
+    setParameter (processor, ParamIDs::lengthValue, 1.0f);              // 1 bar at 128 BPM = 1.875 s
+    playNote (processor, playHead, 512, 4096, 48000.0, false);          // let the plugin see the tempo
+
+    processor.updateStretchRequests();
+    REQUIRE (processor.getSampleInfo (0).headCutSeconds == 0.0);        // Align Start: nothing is cut
+
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("align")), 1.0f);
+    processor.updateStretchRequests();
+    REQUIRE (processor.getSampleInfo (0).headCutSeconds == Catch::Approx (3.0 - 1.875).margin (0.001));
+
+    setParameter (processor, ParamIDs::lengthValue, 2.0f);              // 3.75 s: the whole sample fits
+    processor.updateStretchRequests();
+    REQUIRE (processor.getSampleInfo (0).headCutSeconds == 0.0);
+
+    REQUIRE (processor.saveUserPreset ("Swell").wasOk());
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("align")), 0.0f);
+    REQUIRE_FALSE (processor.getCurrentPatch().samples[0].isEndAligned());
+
+    REQUIRE (processor.loadPreset (processor.getPresetManager().indexOf ("Swell")).wasOk());
+    REQUIRE (processor.getCurrentPatch().samples[0].isEndAligned());
+
+    SECTION ("A preset without the setting plays from the start, as before")
+    {
+        const auto presetFile = storage.root.getChildFile ("Presets/Swell.fxpreset");
+        PresetData onDisk;
+        REQUIRE (PresetSerializer::fromJson (presetFile.loadFileAsString(), onDisk).wasOk());
+        REQUIRE (onDisk.patch.samples[0].isEndAligned());
+
+        const auto withoutAlign = presetFile.loadFileAsString().replace ("\"align\": 1", "\"unknown\": 1").replace ("\"align\":1", "\"unknown\":1");
+        REQUIRE (withoutAlign != presetFile.loadFileAsString());
+
+        PresetData old;
+        REQUIRE (PresetSerializer::fromJson (withoutAlign, old).wasOk());
+        REQUIRE_FALSE (old.patch.samples[0].isEndAligned());
+    }
+}

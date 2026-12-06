@@ -305,6 +305,27 @@ TEST_CASE ("What is not damage is still accepted, as before", "[statesafety]")
         REQUIRE (processor.getCurrentPatch().fxType == source.getCurrentPatch().fxType);
     }
 
+    SECTION ("A sample slot's Align, added after 0.1.3, is not in older projects: it gets its default")
+    {
+        const auto* alignField = &getSampleLayerFields()[0];
+
+        for (const auto& field : getSampleLayerFields())
+            if (juce::String (field.id) == "align")
+                alignField = &field;
+
+        auto xml = stateXml (source);
+
+        for (int slot = 0; slot < numSampleLayers; ++slot)
+            xml->removeChildElement (parameterElement (*xml, ParamIDs::sampleLayer (slot, *alignField)), true);
+
+        setParameter (processor, ParamIDs::sampleLayer (2, *alignField), 1.0f);
+        restore (processor, *xml);
+
+        REQUIRE (processor.takeStateRejection().isEmpty());
+        REQUIRE (processor.getCurrentPresetName() == "Riser 02 Tonal");
+        REQUIRE_FALSE (processor.getCurrentPatch().samples[2].isEndAligned());
+    }
+
     SECTION ("A parameter saved without a value means its default (0.1.3 saves the one it added like this)")
     {
         auto xml = stateXml (source);
@@ -393,6 +414,18 @@ namespace
    #else
     constexpr bool allowKnownX86Rounding = false;
    #endif
+
+    /** A line of describeSound() for a sample slot's Align, which 0.1.0 did not have. */
+    bool isAlignLine (const juce::String& line)
+    {
+        for (const auto& field : getSampleLayerFields())
+            if (juce::String (field.id) == "align")
+                for (int slot = 0; slot < numSampleLayers; ++slot)
+                    if (line.startsWith (ParamIDs::sampleLayer (slot, field) + " "))
+                        return true;
+
+        return false;
+    }
 
     /** Whether two describeSound() lines are s1_level with the same bits, one shown as "-0.00" and the other as "0.00". */
     bool isKnownX86ZeroSign (const juce::String& actual, const juce::String& expected)
@@ -549,13 +582,16 @@ TEST_CASE ("States saved by FXtend 0.1.0 restore to exactly what 0.1.0 made of t
         REQUIRE (processor.takeStateRejection().isEmpty());
 
         // Line by line what 0.1.0 itself restored: the same bits in every
-        // parameter and curve point, the same samples. The one line 0.1.0 does
-        // not have is the parameter that did not exist yet.
+        // parameter and curve point, the same samples. The lines 0.1.0 does
+        // not have are the parameters that did not exist yet.
         auto actual = juce::StringArray::fromLines (describeSound (processor).trimEnd());
 
         for (int line = actual.size(); --line >= 0;)
-            if (actual[line].startsWith (juce::String (ParamIDs::stoppedNotes) + " "))
+            if (actual[line].startsWith (juce::String (ParamIDs::stoppedNotes) + " ") || isAlignLine (actual[line]))
                 actual.remove (line);
+
+        for (const auto& params : processor.getCurrentPatch().samples)
+            REQUIRE_FALSE (params.isEndAligned());          // added later: Start, as 0.1.0 played them
 
         // Every line, also after a difference, so that a failure lists them all.
         const auto differences = soundDifferences (actual, expected, allowKnownX86Rounding);

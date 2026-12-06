@@ -1128,6 +1128,7 @@ SampleSlotInfo FXtendAudioProcessor::getSampleInfo (int slot) const
         info.stretchExtreme = source.wantedJob.isExtreme();
     }
 
+    info.headCutSeconds = source.headCutSeconds;
     return info;
 }
 
@@ -1164,6 +1165,26 @@ void FXtendAudioProcessor::updateStretchRequests()
             auto& target = slots[(size_t) slot];
 
             const auto wanted = makeStretchJob (target.data, params, bodySeconds);
+
+            // An End-aligned one-shot longer than its part of the body loses its start.
+            double headCut = 0.0;
+
+            if (target.data != nullptr && target.data->sampleRate > 0.0
+                && params.getMode() == SampleMode::oneShot && params.isEndAligned())
+            {
+                const double trimmed = juce::jmax (0.0, (double) juce::jlimit (0.0f, 1.0f, params.trimEnd) - (double) juce::jlimit (0.0f, 1.0f, params.trimStart));
+                const double sampleSeconds = trimmed * target.data->getNumFrames() / target.data->sampleRate
+                                             / std::pow (2.0, (double) params.pitch / 12.0);
+                const double layerSeconds = bodySeconds * juce::jmax (0.0, (double) juce::jlimit (0.0f, 1.0f, params.end) - (double) juce::jlimit (0.0f, 1.0f, params.start));
+                headCut = juce::jmax (0.0, sampleSeconds - layerSeconds);
+            }
+
+            // Shown to the nearest millisecond: no need to refresh the editor for less.
+            if (std::abs (headCut - target.headCutSeconds) >= 0.001 || ((headCut > 0.0) != (target.headCutSeconds > 0.0)))
+            {
+                target.headCutSeconds = headCut;
+                changed = true;
+            }
 
             if (wanted != target.wantedJob)
             {
@@ -1296,6 +1317,22 @@ struct FXtendAudioProcessor::DecodedState
     std::array<SampleRef, numSampleLayers> refs;
     juce::String presetName;
 
+    /** Parameters that versions after 0.1.0 added, so a project may lack them:
+        Stopped Notes (0.1.3) and each sample slot's Align. */
+    static bool isAddedLater (const juce::String& id)
+    {
+        if (id == ParamIDs::stoppedNotes)
+            return true;
+
+        for (const auto& field : getSampleLayerFields())
+            if (juce::String (field.id) == "align")
+                for (int slot = 0; slot < numSampleLayers; ++slot)
+                    if (id == ParamIDs::sampleLayer (slot, field))
+                        return true;
+
+        return false;
+    }
+
     /** Fills this in from the state, or returns false and why. Every version
         of FXtend has written the same things: a PARAM child for each of its
         parameters, and one Extra child with the preset name, the
@@ -1388,9 +1425,9 @@ struct FXtendAudioProcessor::DecodedState
 
         for (const auto& id : known)
         {
-            // Added in 0.1.3: projects saved before that do not have it, and
-            // restoring them sets it to its default (as it did in 0.1.3).
-            const bool addedLater = id == ParamIDs::stoppedNotes;
+            // Added in later versions: projects saved before do not have them,
+            // and restoring such a project sets them to their defaults.
+            const bool addedLater = isAddedLater (id);
 
             if (seen.count (id) == 0 && ! addedLater)
             {
