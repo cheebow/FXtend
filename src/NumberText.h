@@ -14,7 +14,12 @@ namespace fxtend
 
     Text is a number only when all of it is one: "loud" is not 0 and "12abc34"
     is not 12. Whoever gets no value keeps the value they have. The decimal
-    separator is always '.', whatever locale the host has set for the process. */
+    separator is always '.', whatever locale the host has set for the process.
+
+    The parsing below is a thin layer over the CheebowAudioKit SDK's strict
+    number parsing (cheebow/audio/StrictNumberText.h, SDK 0.8.0), with the same
+    rules as before; floatToText is FXtend's own (docs/KIT.md). The Kit's lenient
+    NumberText / ValueText are not used: they accept spaces and underflow. */
 
 /** The number, when the whole text is one decimal number - [+-] digits
     [. digits] [e [+-] digits] with at least one digit before the exponent -
@@ -40,7 +45,7 @@ std::optional<float> parseValueText (std::string_view text, std::string_view uni
     four digits, a run of 19 digits or more before the '.' or exponent, or a '-'
     not followed by a digit. Such text is refused before it is parsed. This is the
     CheebowAudioKit SDK's check (cheebow/audio/JsonSafety.h), taken from FXtend's;
-    the Kit added the '-' rule (its LEGACY-029; docs/DECISIONS.md). */
+    the Kit added the '-' rule (its LEGACY-029; CheebowAudioKit's docs/DECISIONS.md). */
 using cheebow::audio::jsonHasUnsafeNumber;
 
 /** The value with this many significant digits, without trailing zeros and

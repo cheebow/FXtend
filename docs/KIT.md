@@ -12,7 +12,7 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 |---|---|---|
 | ファイルの安全な保存（`src/SafeFile.*`） | 一時ファイルへの書き込み・fsync・名前の付け方（新規・確認済みの置き換え・上書き）、`moveFileAsNew`、`FolderLock`、`FileStamp`、書き込みの位置を戻す `seek` | juce::File / juce::Result の形、利用者に見える文面（0.1.4 と同じ）、鍵ファイル `.lock` と 3 秒の待ち、一時ファイルの名前 `.fxtend-<16 桁の 16 進>.tmp`、WAV とパッケージの書き出しのための 64 KB の書き込みの溜めとストリーム、保存ダイアログの「置き換える?」の判断（`needsExplicitReplaceQuestion`） |
 | JSON の数値の検査（`jsonHasUnsafeNumber`） | Kit の関数（`src/NumberText.h` から同じ名前で使う。もとは FXtend のもの） | — |
-| 数値の文字列（`parseDecimal`・`parseInteger`・`parseValueText`・`floatToText`） | 使わない | 全部。Kit の `NumberText`・`ValueText` は前後の空白とアンダーフローを受け付け、`kHz`・`ms`／`s` を換算するので、FXtend の入力の仕様と違う。FMLUME・POLYBRISK と FXtend は同じ規則 |
+| 数値の文字列（`parseDecimal`・`parseDecimalFloat`・`parseInteger`・`parseValueText`・`floatToText`） | 解析は Kit の厳密な数値の解析（`cheebow::audio::strict`、SDK 0.8.0、既定の方針。段階 6F-3）。`src/NumberText.cpp` の 4 つの関数は、同じ名前の `strict` の関数を呼ぶだけ（`parseValueText` は `parseValueTextFloat`）。規則は 0.1.4 と同じ（Kit の strict は FXtend・FMLUME・POLYBRISK の実装から作り、結果のビットが一致することを確かめてある） | 関数の名前と宣言（呼び出し側は変えない）、`floatToText`（表示と状態の数値の書き方）。Kit の寛容な `NumberText`・`ValueText` は使わない（前後の空白とアンダーフローを受け付け、`kHz`・`ms`／`s` を換算するので、FXtend の入力の仕様と違う） |
 | パラメーター、状態、プリセット | 使わない | 全部（JUCE の `NormalisableRange` で直接作る。Kit の記述子の表に移すのは構造の書き換えなので、段階 6F で判断する） |
 
 ## 共通 UI（Kit の段階 6E-4）
@@ -52,6 +52,8 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 8. **確認のダイアログ**: エディターの見た目で描く。Return が「置き換える」、Esc が「取り消し」。0.1.4 にあった、ボタンの頭文字のキーで選ぶ操作はない。
 9. **キーボードフォーカス**: エディターを開いた後や部品を押した後、フォーカスはどこにもない状態ではなくエディターに移る。エディターはキーを使わないので、キーはこれまでどおりホストに届く。ページの切替のボタンはフォーカスを取らない。
 10. **メーター**: ピークの値が NaN のときは 0 として扱う（0.1.4 は描き方が定まらなかった）。
+
+11. **数値の解析（段階 6F-3）**: 実装が Kit の `strict` になった。受け付ける文字列と値（float の丸めを含む）は 0.1.4 と同じなので、利用者に見える違いはない。
 
 変えていないもの: パラメーター（ID・順序・範囲・表示・丸め）、状態とプリセットの形式、Factory 音色、DSP、レイテンシー（0）、識別子、版（0.1.4）、ユーザーデータの場所。
 

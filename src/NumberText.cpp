@@ -1,8 +1,8 @@
 #include "NumberText.h"
 
+#include <cheebow/audio/StrictNumberText.h>
+
 #include <algorithm>
-#include <cfloat>
-#include <climits>
 #include <cmath>
 #include <locale>
 #include <sstream>
@@ -10,164 +10,17 @@
 namespace fxtend
 {
 
-namespace
-{
-    bool isDigit (char c) noexcept   { return c >= '0' && c <= '9'; }
-    bool isSpace (char c) noexcept   { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
-    char lowered (char c) noexcept   { return c >= 'A' && c <= 'Z' ? (char) (c - 'A' + 'a') : c; }
+// The parsing is a thin layer over the CheebowAudioKit SDK's strict number
+// parsing (cheebow::audio::strict, SDK 0.8.0, the default Policy: exponents of
+// five digits or more are refused). The rules are FXtend 0.1.4's: the Kit's
+// strict parsing was made from this code and FMLUME's and POLYBRISK's, and gives
+// the same bits for the same text (CheebowAudioKit K-8, its D-058; docs/KIT.md).
+namespace strict = cheebow::audio::strict;
 
-    std::string_view trimmed (std::string_view text) noexcept
-    {
-        while (! text.empty() && isSpace (text.front()))
-            text.remove_prefix (1);
-
-        while (! text.empty() && isSpace (text.back()))
-            text.remove_suffix (1);
-
-        return text;
-    }
-
-    /** Length of the decimal number the text starts with; 0 if it does not start with one. */
-    size_t numberLength (std::string_view text) noexcept
-    {
-        size_t i = 0;
-
-        if (i < text.size() && (text[i] == '+' || text[i] == '-'))
-            ++i;
-
-        size_t digits = 0;
-
-        for (; i < text.size() && isDigit (text[i]); ++i)
-            ++digits;
-
-        if (i < text.size() && text[i] == '.')
-            for (++i; i < text.size() && isDigit (text[i]); ++i)
-                ++digits;
-
-        if (digits == 0)
-            return 0;
-
-        if (i < text.size() && (text[i] == 'e' || text[i] == 'E'))
-        {
-            size_t j = i + 1;
-
-            if (j < text.size() && (text[j] == '+' || text[j] == '-'))
-                ++j;
-
-            const size_t firstDigit = j;
-
-            while (j < text.size() && isDigit (text[j]))
-                ++j;
-
-            if (j > firstDigit)
-            {
-                // No double has an exponent of more than three digits. Longer
-                // ones are refused here, whatever they would come to: number
-                // parsers that add the digits up in an int overflow on them.
-                size_t significant = firstDigit;
-
-                while (significant < j && text[significant] == '0')
-                    ++significant;
-
-                if (j - significant > 4)
-                    return 0;
-
-                i = j;
-            }
-            // otherwise the 'e' is not part of the number
-        }
-
-        return i;
-    }
-
-    bool sameIgnoringCase (std::string_view a, std::string_view b) noexcept
-    {
-        if (a.size() != b.size())
-            return false;
-
-        for (size_t i = 0; i < a.size(); ++i)
-            if (lowered (a[i]) != lowered (b[i]))
-                return false;
-
-        return true;
-    }
-}
-
-std::optional<double> parseDecimal (std::string_view text)
-{
-    if (text.empty() || numberLength (text) != text.size())
-        return std::nullopt;
-
-    // The text is known to be a plain decimal number, so the only thing a
-    // locale could change is the separator: read it with the "C" locale.
-    // The stream reports a value outside the range of a double as a failure.
-    std::istringstream stream { std::string (text) };
-    stream.imbue (std::locale::classic());
-
-    double value = 0.0;
-    stream >> value;
-
-    if (stream.fail() || ! std::isfinite (value))
-        return std::nullopt;
-
-    return value;
-}
-
-std::optional<float> parseDecimalFloat (std::string_view text)
-{
-    const auto value = parseDecimal (text);
-
-    if (! value.has_value() || std::abs (*value) > (double) FLT_MAX)
-        return std::nullopt;
-
-    return (float) *value;
-}
-
-std::optional<int> parseInteger (std::string_view text)
-{
-    size_t i = 0;
-
-    if (i < text.size() && (text[i] == '+' || text[i] == '-'))
-        ++i;
-
-    if (i == text.size() || text.size() - i > 10)       // an int has at most 10 digits
-        return std::nullopt;
-
-    long long value = 0;
-
-    for (size_t j = i; j < text.size(); ++j)
-    {
-        if (! isDigit (text[j]))
-            return std::nullopt;
-
-        value = value * 10 + (text[j] - '0');
-    }
-
-    if (text[0] == '-')
-        value = -value;
-
-    if (value < (long long) INT_MIN || value > (long long) INT_MAX)
-        return std::nullopt;
-
-    return (int) value;
-}
-
-std::optional<float> parseValueText (std::string_view text, std::string_view unit)
-{
-    text = trimmed (text);
-    const size_t length = numberLength (text);
-
-    if (length == 0)
-        return std::nullopt;
-
-    const auto rest = trimmed (text.substr (length));
-
-    if (! rest.empty() && (unit.empty() || ! sameIgnoringCase (rest, trimmed (unit))))
-        return std::nullopt;
-
-    return parseDecimalFloat (text.substr (0, length));
-}
-
+std::optional<double> parseDecimal (std::string_view text)                         { return strict::parseDecimal (text); }
+std::optional<float> parseDecimalFloat (std::string_view text)                     { return strict::parseDecimalFloat (text); }
+std::optional<int> parseInteger (std::string_view text)                            { return strict::parseInteger (text); }
+std::optional<float> parseValueText (std::string_view text, std::string_view unit) { return strict::parseValueTextFloat (text, unit); }
 
 std::string floatToText (float value, int significantDigits)
 {
