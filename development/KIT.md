@@ -6,13 +6,14 @@
 
 FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**CheebowAudioKit SDK**、https://github.com/cheebow/CheebowAudioKit-SDK 、AGPL-3.0-or-later）の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに `SDK-MANIFEST.json` と全ファイルの SHA-256 を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。Kit のソースの写しは持たない。
 
-固定している SDK: 0.8.0（Kit の段階 6F-3。0.7.0 からの差は、厳密な数値の解析 `StrictNumberText` の追加だけ。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` と `StrictNumberText` の追加。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
+固定している SDK: 0.9.0（Kit の段階 6F-6。0.8.0 からの差は `plugin/CheckedParameter.h` と `CheebowAudioKit::juce_parameters` の追加だけ）。その前: 0.8.0（Kit の段階 6F-3。0.7.0 からの差は、厳密な数値の解析 `StrictNumberText` の追加だけ。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` と `StrictNumberText` の追加。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
 
 | 部品 | Kit から | FXtend に残すもの |
 |---|---|---|
 | ファイルの安全な保存（`src/SafeFile.*`） | 一時ファイルへの書き込み・fsync・名前の付け方（新規・確認済みの置き換え・上書き）、`moveFileAsNew`、`FolderLock`、`FileStamp`、書き込みの位置を戻す `seek` | juce::File / juce::Result の形、利用者に見える文面（0.1.4 と同じ）、鍵ファイル `.lock` と 3 秒の待ち、一時ファイルの名前 `.fxtend-<16 桁の 16 進>.tmp`、WAV とパッケージの書き出しのための 64 KB の書き込みの溜めとストリーム、保存ダイアログの「置き換える?」の判断（`needsExplicitReplaceQuestion`） |
 | JSON の数値の検査（`jsonHasUnsafeNumber`） | Kit の関数（`src/NumberText.h` から同じ名前で使う。もとは FXtend のもの） | — |
 | 数値の文字列（`parseDecimal`・`parseDecimalFloat`・`parseInteger`・`parseValueText`・`floatToText`） | 解析は Kit の厳密な数値の解析（`cheebow::audio::strict`、SDK 0.8.0、既定の方針。段階 6F-3）。`src/NumberText.cpp` の 4 つの関数は、同じ名前の `strict` の関数を呼ぶだけ（`parseValueText` は `parseValueTextFloat`）。規則は 0.1.4 と同じ（Kit の strict は FXtend・FMLUME・POLYBRISK の実装から作り、結果のビットが一致することを確かめてある） | 関数の名前と宣言（呼び出し側は変えない）、`floatToText`（表示と状態の数値の書き方）。Kit の寛容な `NumberText`・`ValueText` は使わない（前後の空白とアンダーフローを受け付け、`kHz`・`ms`／`s` を換算するので、FXtend の入力の仕様と違う） |
+| 値でない文字列で今の値を返すパラメーターの型（`CheckedFloatParameter`・`CheckedIntParameter`。段階 6F-6） | Kit の同名の型（SDK 0.9.0）。値でなければ今の正規化値を返す | 文字列を値にする規則 `parseParameterText`（厳密な数値、単位、範囲の端、`snapToLegalValue`）。ID・順序・範囲・既定値・versionHint（Align を含む）は変えていない |
 | パラメーター、状態、プリセット | 使わない | 全部（JUCE の `NormalisableRange` で直接作る。Kit の記述子の表に移すのは構造の書き換えなので、段階 6F で判断する） |
 
 ## 共通 UI（Kit の段階 6E-4）

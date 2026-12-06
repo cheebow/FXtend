@@ -1,6 +1,8 @@
 #include "Parameters.h"
 #include "NumberText.h"
 
+#include <cheebow/audio/plugin/CheckedParameter.h>
+
 using namespace fxtend;
 
 namespace
@@ -53,29 +55,8 @@ namespace
         of other text gets the current value back - the plugin formats have no
         way of saying "that is not a value" - so applying the answer changes
         nothing. Everything else about the parameters is JUCE's. */
-    class CheckedFloatParameter final : public juce::AudioParameterFloat
-    {
-    public:
-        using juce::AudioParameterFloat::AudioParameterFloat;
-
-        float getValueForText (const juce::String& text) const override
-        {
-            const auto value = parseParameterText (*this, text);
-            return convertTo0to1 (value.has_value() ? *value : (float) get());
-        }
-    };
-
-    class CheckedIntParameter final : public juce::AudioParameterInt
-    {
-    public:
-        using juce::AudioParameterInt::AudioParameterInt;
-
-        float getValueForText (const juce::String& text) const override
-        {
-            const auto value = parseParameterText (*this, text);
-            return convertTo0to1 (value.has_value() ? *value : (float) get());
-        }
-    };
+    using CheckedFloatParameter = cheebow::audio::plugin::CheckedFloatParameter;
+    using CheckedIntParameter = cheebow::audio::plugin::CheckedIntParameter;
 
     void setParameter (juce::AudioProcessorValueTreeState& state, const juce::String& id, float value)
     {
@@ -160,14 +141,14 @@ namespace
                 return std::make_unique<juce::AudioParameterChoice> (pid (id, version), name, splitChoices (field.choices), juce::roundToInt (defaultValue));
 
             case Kind::integer:
-                return std::make_unique<CheckedIntParameter> (pid (id, version), name, juce::roundToInt (field.min),
+                return std::make_unique<CheckedIntParameter> (parseParameterText, pid (id, version), name, juce::roundToInt (field.min),
                                                               juce::roundToInt (field.max), juce::roundToInt (defaultValue));
 
             case Kind::continuous:
                 break;
         }
 
-        return std::make_unique<CheckedFloatParameter> (pid (id, version), name, makeRange (field.min, field.max, field.centre),
+        return std::make_unique<CheckedFloatParameter> (parseParameterText, pid (id, version), name, makeRange (field.min, field.max, field.centre),
                                                         defaultValue, floatAttributes (field.unit));
     }
 }
@@ -181,19 +162,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     layout.add (std::make_unique<Choice> (pid (ParamIDs::fxType), "FX Type", splitChoices (fxTypeChoices), (int) FxType::riser));
     layout.add (std::make_unique<Choice> (pid (ParamIDs::lengthUnit), "Length Unit", splitChoices (lengthUnitChoices), 0));
-    layout.add (std::make_unique<Float> (pid (ParamIDs::lengthValue), "Length",
+    layout.add (std::make_unique<Float> (parseParameterText, pid (ParamIDs::lengthValue), "Length",
                                          juce::NormalisableRange<float> (0.25f, 32.0f, 0.25f), 4.0f, floatAttributes ({})));
     layout.add (std::make_unique<Choice> (pid (ParamIDs::tailMode), "Tail Mode", splitChoices (tailModeChoices), 0));
     layout.add (std::make_unique<Choice> (pid (ParamIDs::retrigger), "Retrigger", splitChoices (retriggerChoices), 0));
-    layout.add (std::make_unique<Float> (pid (ParamIDs::manualBpm), "Manual BPM",
+    layout.add (std::make_unique<Float> (parseParameterText, pid (ParamIDs::manualBpm), "Manual BPM",
                                          juce::NormalisableRange<float> (40.0f, 240.0f, 0.1f), 120.0f,
                                          floatAttributes ("BPM")));
-    layout.add (std::make_unique<Float> (pid (ParamIDs::masterGain), "Master Gain",
+    layout.add (std::make_unique<Float> (parseParameterText, pid (ParamIDs::masterGain), "Master Gain",
                                          juce::NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f,
                                          floatAttributes ("dB")));
 
     for (int i = 0; i < numMacros; ++i)
-        layout.add (std::make_unique<Float> (pid (ParamIDs::macro (i)), "Macro " + juce::String (i + 1),
+        layout.add (std::make_unique<Float> (parseParameterText, pid (ParamIDs::macro (i)), "Macro " + juce::String (i + 1),
                                              juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f, floatAttributes ({})));
 
     for (int layer = 0; layer < numSynthLayers; ++layer)
