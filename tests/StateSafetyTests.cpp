@@ -1308,3 +1308,42 @@ TEST_CASE ("Presets with values that are not numbers load without NaN, and the s
 }
 
 JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+
+TEST_CASE ("Parameters added after a release come after all the parameters that release had", "[statesafety][compatibility]")
+{
+    // Hosts that number parameters by position (VST3 indices, the Audio Unit
+    // parameter list) must find every earlier parameter where it was.
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+
+    // The order 0.1.0 had, from the parameter lines of its fixture...
+    juce::StringArray released;
+
+    for (const auto& line : juce::StringArray::fromLines (fixtureFolder().getChildFile ("v0.1.0/state-0.txt").loadFileAsString()))
+        if (line.contains (" = ") && ! line.startsWith ("preset name") && ! line.startsWith ("curve") && ! line.startsWith ("sample"))
+            released.add (line.upToFirstOccurrenceOf (" = ", false, false));
+
+    REQUIRE (released.size() == 264 - 1);       // all but Notes While Stopped (0.1.3)
+
+    // ...then Notes While Stopped (0.1.3), then the four Align (version hint 2).
+    juce::StringArray expected (released);
+    expected.add (ParamIDs::stoppedNotes);
+
+    for (int slot = 0; slot < numSampleLayers; ++slot)
+        expected.add ("p" + juce::String (slot + 1) + "_align");
+
+    juce::StringArray actual;
+
+    for (auto* parameter : static_cast<juce::AudioProcessor&> (processor).getParameters())
+    {
+        auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameter);
+        REQUIRE (withId != nullptr);
+        actual.add (withId->paramID);
+
+        INFO (withId->paramID);
+        REQUIRE (parameter->getVersionHint() == (withId->paramID.endsWith ("_align") ? 2 : 1));
+    }
+
+    REQUIRE (actual == expected);
+}
