@@ -232,9 +232,12 @@ juce::Label* Theme::createSliderTextBox (juce::Slider& slider)
     label->setColour (juce::Label::textColourId, Colours::text);
     label->setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
 
-    // In a value field, the value sits above the slider track
+    // In a value field, the value sits above the slider track, and the field stays in sight while a value is typed
     if (slider.getSliderStyle() == juce::Slider::LinearBar)
+    {
         label->setBorderSize ({ 0, 4, 7, 4 });
+        label->setColour (juce::Label::backgroundWhenEditingColourId, juce::Colours::transparentBlack);
+    }
 
     return label;
 }

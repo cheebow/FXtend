@@ -1,11 +1,13 @@
-// The editor on the CheebowAudioKit common UI (docs/KIT.md): FXtend's look and
-// the way its controls respond stay what they were before the Kit.
+// The editor on the CheebowAudioKit common UI (docs/KIT.md): the CHEEBOW series
+// design with FXtend's accent per FX type, and controls that respond as they always have.
 #include "PluginTestSupport.h"
 #include "PluginEditor.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <CoreFoundation/CoreFoundation.h>
+
+#include <set>
 
 using namespace fxtend;
 using namespace fxtest;
@@ -56,30 +58,41 @@ namespace
     }
 }
 
-TEST_CASE ("The Kit theme holds FXtend's colours, typeface and corners", "[ui]")
+TEST_CASE ("FXtend uses the series theme with its own accents", "[ui]")
 {
     const auto& theme = fxui::kitTheme();
-    CHECK (theme.background == fxui::Colours::background);
-    CHECK (theme.panel == fxui::Colours::panel);
-    CHECK (theme.panelRaised == fxui::Colours::control);
-    CHECK (theme.outline == fxui::Colours::outline);
-    CHECK (theme.text == fxui::Colours::text);
-    CHECK (theme.textSecondary == fxui::Colours::dimText);
-    CHECK (theme.bad == fxui::Colours::danger);
-    CHECK (theme.meterLow == fxui::meterGreen);
-    CHECK (theme.meterMid == fxui::Colours::warning);
-    CHECK (theme.meterHigh == fxui::Colours::danger);
-    CHECK (juce::exactlyEqual (theme.panelRadius, 9.0f));
+    const auto series = fxui::kit::Theme::series ("FXtend", fxui::getAccent (FxType::riser), fxui::getAccentPartner (fxui::getAccent (FxType::riser)));
 
-    // The same face as FXtend always used: Avenir Next, Medium and Demi Bold, 6 % larger.
-    for (const bool bold : { false, true })
+    // The colours FXtend's own views draw with are the series'
+    CHECK (fxui::Colours::background == series.background);
+    CHECK (fxui::Colours::panel == series.panel);
+    CHECK (fxui::Colours::control == series.panelRaised);
+    CHECK (fxui::Colours::outline == series.outline);
+    CHECK (fxui::Colours::text == series.text);
+    CHECK (fxui::Colours::dimText == series.textSecondary);
+    CHECK (fxui::Colours::warning == series.warn);
+    CHECK (fxui::Colours::danger == series.bad);
+    CHECK (fxui::meterGreen == series.meterLow);
+
+    // and so is the rest of the theme: corners, typeface
+    CHECK (theme.background == series.background);
+    CHECK (juce::exactlyEqual (theme.panelRadius, series.panelRadius));
+    CHECK (juce::exactlyEqual (theme.controlRadius, series.controlRadius));
+    CHECK (theme.typefaceName == series.typefaceName);
+    CHECK (theme.productName == "FXtend");
+
+    // Every FX type keeps its colour, and runs into a partner of its own
+    std::set<juce::uint32> accents, partners;
+    for (int i = 0; i < numFxTypes; ++i)
     {
-        const auto kit = fxui::font (13.0f, bold);
-        const juce::Font before (juce::FontOptions().withName ("Avenir Next").withStyle (bold ? "Demi Bold" : "Medium").withHeight (13.0f * 1.06f));
-        CHECK (kit.getTypefaceName() == before.getTypefaceName());
-        CHECK (kit.getTypefaceStyle() == before.getTypefaceStyle());
-        CHECK (juce::exactlyEqual (kit.getHeight(), before.getHeight()));
+        const auto accent = fxui::getAccent ((FxType) i);
+        const auto partner = fxui::getAccentPartner (accent);
+        CHECK (partner != accent);
+        accents.insert (accent.getARGB());
+        partners.insert (partner.getARGB());
     }
+    CHECK (accents.size() == (size_t) numFxTypes);
+    CHECK (partners.size() == (size_t) numFxTypes);
 
     const auto& scale = fxui::meterScale();
     CHECK (juce::exactlyEqual (scale.minDb, -60.0f));
@@ -87,34 +100,58 @@ TEST_CASE ("The Kit theme holds FXtend's colours, typeface and corners", "[ui]")
     CHECK (scale.limitLevel <= 0.0f);       // no LIMIT mark: FXtend has its clip light
 }
 
-TEST_CASE ("The look keeps FXtend's colours and follows the FX type", "[ui]")
+TEST_CASE ("The look follows the FX type", "[ui]")
 {
     fxui::Theme look;
-    juce::LookAndFeel_V4 juceDefaults;     // (getPopupMenuFont is not const)
+    const fxui::kit::LookAndFeel seriesLook (fxui::kitTheme());
 
-    CHECK (look.findColour (juce::TextButton::textColourOffId) == fxui::Colours::text);
-    CHECK (look.findColour (juce::TextButton::textColourOnId) == fxui::Colours::background);
-    CHECK (look.findColour (juce::PopupMenu::headerTextColourId) == fxui::Colours::dimText);
-    CHECK (look.findColour (juce::TextEditor::backgroundColourId) == fxui::Colours::control);
-    CHECK (look.findColour (juce::CaretComponent::caretColourId) == fxui::Colours::text);
+    // The series colours for everything the Kit sets
+    for (const int id : { (int) juce::TextButton::textColourOffId, (int) juce::ComboBox::backgroundColourId, (int) juce::PopupMenu::backgroundColourId,
+                          (int) juce::AlertWindow::backgroundColourId, (int) juce::TextEditor::backgroundColourId })
+        CHECK (look.findColour (id) == seriesLook.findColour (id));
 
-    // Colours FXtend never set stay JUCE's (text being typed, tooltips, scroll bars)
-    for (const int id : { (int) juce::Label::backgroundWhenEditingColourId, (int) juce::Label::outlineWhenEditingColourId, (int) juce::TooltipWindow::backgroundColourId,
-                          (int) juce::ScrollBar::thumbColourId, (int) juce::ToggleButton::tickColourId, (int) juce::Slider::trackColourId })
-        CHECK (look.findColour (id) == juceDefaults.findColour (id));
+    for (int i = 0; i < numFxTypes; ++i)
+    {
+        const auto accent = fxui::getAccent ((FxType) i);
+        look.setAccent (accent);
+        CHECK (look.getAccent() == accent);
+        CHECK (look.theme().accentGradientStart == accent);
+        CHECK (look.theme().accentPartner == fxui::getAccentPartner (accent));
+        CHECK (look.findColour (juce::TextButton::buttonOnColourId) == accent);
+        CHECK (look.findColour (juce::Slider::rotarySliderFillColourId) == accent);
+        CHECK (look.findColour (juce::PopupMenu::highlightedBackgroundColourId) == accent);
+        CHECK (look.findColour (juce::TextButton::textColourOffId) == seriesLook.findColour (juce::TextButton::textColourOffId));     // only the accent changes
+        CHECK (look.findColour (juce::ResizableWindow::backgroundColourId) == fxui::Colours::background);
+    }
+}
 
-    // The confirmation dialogs are drawn in FXtend's colours
-    CHECK (look.findColour (juce::AlertWindow::backgroundColourId) == fxui::Colours::panel);
+TEST_CASE ("The value fields draw at every value and state", "[ui]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    fxui::Theme look;
+    juce::Image image (juce::Image::ARGB, 200, 30, true);
+    juce::Graphics g (image);
 
-    const auto riser = fxui::getAccent (FxType::riser);
-    look.setAccent (riser);
-    CHECK (look.getAccent() == riser);
-    CHECK (look.findColour (juce::TextButton::buttonOnColourId) == riser);
-    CHECK (look.findColour (juce::PopupMenu::highlightedBackgroundColourId) == riser);
-    CHECK (look.findColour (juce::TextEditor::focusedOutlineColourId) == riser);
-    CHECK (look.findColour (juce::TextButton::textColourOffId) == fxui::Colours::text);       // FXtend's again after the change
-    CHECK (look.findColour (juce::Label::backgroundWhenEditingColourId) == juceDefaults.findColour (juce::Label::backgroundWhenEditingColourId));
-    CHECK (juce::exactlyEqual (look.getPopupMenuFont().getHeight(), juceDefaults.getPopupMenuFont().getHeight()));
+    for (const double minimum : { 0.0, -1.0 })      // from the start, and from the middle
+    {
+        fxui::kit::ValueSlider field;
+        field.setLookAndFeel (&look);
+        field.setSliderStyle (juce::Slider::LinearBar);
+        field.setRange (minimum, 1.0);
+        field.setBounds (0, 0, 200, 30);
+
+        for (const bool enabled : { true, false })
+        {
+            field.setEnabled (enabled);
+            for (const double value : { minimum, 0.0, 0.5, 1.0 })
+            {
+                field.setValue (value, juce::dontSendNotification);
+                field.paintEntireComponent (g, false);
+            }
+        }
+        field.setLookAndFeel (nullptr);
+    }
+    SUCCEED ("drawn");
 }
 
 TEST_CASE ("Knobs, faders and bars respond as juce::Slider does", "[ui]")

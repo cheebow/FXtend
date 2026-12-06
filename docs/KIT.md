@@ -17,21 +17,24 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 
 ## 共通 UI（Kit の段階 6E-4）
 
-エディターは、SDK の共通 UI（`CheebowAudioKit::juce_ui`。FXtend の JUCE でコンパイルする）の上にある。FXtend の見た目と操作は変えていない（下の「意図した動作の違い」の 7〜9 を除く）。
+エディターは、SDK の共通 UI（`CheebowAudioKit::juce_ui`。FXtend の JUCE でコンパイルする）の上にあり、CHEEBOW のシリーズ（FMLUME・POLYBRISK・SONOVEIL）と同じデザインで描く（2026-12-06 に利用者が試作を承認）。FX の種類ごとのアクセント、画面の構成と操作の流れ、操作の感触は変えていない。
 
 | 部品 | Kit から | FXtend に残すもの |
 |---|---|---|
-| テーマと LookAndFeel（`src/ui/Theme.*`） | `kit::Theme`（色・書体 Avenir Next の Medium / Demi Bold と 1.06 倍・角の丸み・メーターの色）、`kit::LookAndFeel` の派生（FX の種類ごとのアクセントは `setTheme`） | 光るノブ、フェーダーとバー、ボタン（FX の種類の絵）、選択欄、チェックボックス、数値の欄の描き方。FXtend が設定しない色は JUCE の値に戻す（入力中の文字、ツールチップ、スクロールバーなど）。メニューの字の大きさ |
-| ノブ・フェーダー・バー | `kit::ValueSlider` と `kit::Interaction`（juce::Slider と同じ操作: 250 px、細かい操作なし、右ボタンもドラッグ、メニューなし）、`kit::setBipolar` | ダブルクリックと Option+クリックで既定値（JUCE の動作をそのまま: `resetOnDoubleClickLikeJuce`）、厳密な数値の入力（`useCheckedTextEntry`。Kit の `ValueText` とは規則が違う） |
+| テーマと LookAndFeel（`src/ui/Theme.*`） | `kit::Theme::series`（シリーズの背景・パネル・枠・文字の色、書体、角の丸み、メーターの色）、`kit::LookAndFeel` の派生。ノブ、ミキサーのフェーダー、ボタン、スイッチ、選択欄、メニュー、ダイアログの描き方はシリーズのもの | FX の種類ごとのアクセントと、組になる 2 色目（`getAccentPartner`。`setAccent` が `setTheme` で変える）。種類のボタンの絵。設定の値の欄（下） |
+| 設定の値の欄（LinearBar） | 描き方はシリーズの部品にそろえる（選択欄と同じ枠、Kit のスライダーと同じ溝・2 色のグラデーション・丸いつまみ。0 を中心に対称な範囲は中央から） | 欄そのもの（Kit に同じ部品はない。狭い行に多くの設定を並べ、数値を読みやすく打ち込めるため、ノブにしない） |
+| ノブ・フェーダー・値の欄の操作 | `kit::ValueSlider` と `kit::Interaction`（juce::Slider と同じ操作: 250 px、細かい操作なし、右ボタンもドラッグ、メニューなし）、`kit::setBipolar` | ダブルクリックと Option+クリックで既定値（JUCE の動作をそのまま: `resetOnDoubleClickLikeJuce`）、厳密な数値の入力（`useCheckedTextEntry`。Kit の `ValueText` とは規則が違う） |
+| ヘッダー | シリーズのヘッダーの帯、ロゴのタイル（`kit::drawLogoTile`）、アクセントのグラデーションの製品名 | FXtend のマークと字形（`LogoView`）。ヘッダーの部品と並び（ページ、プリセットの選択欄、Save・Random・Undo・File）。Kit の `Header`（< 名前 > と OUT）は、操作の流れが変わるので使わない |
+| パネル | `kit::paintPanel` | 中の配置 |
 | ページの切替 | `kit::SegmentedControl`（幅は名前に合わせた 72・58・58・84 px） | ページの中身、固定の 940 × 648 の配置 |
 | キーボードフォーカス | `kit::KeyboardFocusGuard`（受け皿はエディター。キーは使わないのでホストへ渡る。入力欄は Return / Esc で手放す） | — |
 | メニュー | `kit::showMenu`（エディターの見た目、閉じたエディターには結果を渡さない） | 項目と動作（SafePointer で守る） |
 | 確認のダイアログ | `kit::DialogOwner`（エディターの見た目、エディターと一緒に閉じ、答えを捨てる。Return = 置き換える、Esc = 取り消し） | 文面と、置き換えの判断（`needsExplicitReplaceQuestion`、プリセットの版の確認） |
-| メーター | `kit::MeterScale`（-60 dB、-9 / -1 dB、落ち方 0.86）、`kit::nextMeterLevel` | 角の丸い 2 本の棒、クリップの印 |
+| メーター | `kit::MeterScale`（-60 dB、-9 / -1 dB、落ち方 0.86）、`kit::nextMeterLevel`、シリーズのメーターの色 | 角の丸い 2 本の棒、クリップの印 |
 | 知らせの行 | 使わない（Kit の `StatusLine` は 1 行。FXtend の行は 2 行まで折り返し、TAIL の右の設定と入れ替わる） | 全部 |
-| 波形、レイヤーの編集、プリセットブラウザー、サンプル、ミキサー、試聴、テンポと長さ、ロゴ | 使わない | 全部（製品固有） |
+| 波形、レイヤーの編集、プリセットブラウザー、サンプル、ミキサー、ステレオの表示、試聴、テンポと長さ | 色はシリーズのもの | 全部（製品固有） |
 
-確かめ方: `tests/UiKitTests.cpp`（テーマ、色、操作、ページ）、`[.snapshot]` の画像、Kit の検証用のプローブ（CheebowAudioKit の `docs/COMMONIZATION_6E_4_FXTEND_REPORT.md`）。
+確かめ方: `tests/UiKitTests.cpp`（テーマ、種類ごとのアクセント、値の欄の描画、操作、ページ）、`[.snapshot]` の画像（見た目は移行前と画素では比べない。意図した変更と表示の不具合を見分ける）、Kit の検証用のプローブ（CheebowAudioKit の `docs/COMMONIZATION_6E_4_FXTEND_REPORT.md`）。
 
 ## 意図した動作の違い（0.1.4 から）
 
@@ -44,6 +47,11 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 4. JSON の数値の検査に「`-` の後には数字」が加わった（Kit の LEGACY-029。JUCE 9 の解析器が `-` の次の文字を桁として積み、あふれうる）。正当な JSON の数値は `-` の後に必ず数字があるので、正当なプリセットや状態は拒否されない。
 5. 一時ファイルの名前の 16 進の部分が 16 桁の固定長になった（形は同じ）。
 6. テストの注入口（書き込みの失敗など）は、テストのプログラムだけに入る（`tests/SafeFileFaults.h`、Kit の `CHEEBOW_AUDIO_FILE_FAULTS`）。0.1.4 のプラグインには、何もしない注入口が入っていた。WAV の書き出しの読み返しの失敗の注入（`readBackFault`）だけは、製品のコードが見るので残る（既定では何もしない）。
+
+7. **見た目（段階 6E-4）**: シリーズのデザインになった（上の表）。色・書体・角の丸み・ノブ・フェーダー・スイッチ（チェックボックスはピル型のスイッチ）・選択欄・ボタン・ヘッダーの帯とロゴのタイル・製品名のグラデーション・値の欄の描き方が変わった。背景の、FX の種類の色の光はなくなった。サンプルのスロットのボタンは、スイッチの幅のぶん 12 px 狭い。
+8. **確認のダイアログ**: エディターの見た目で描く。Return が「置き換える」、Esc が「取り消し」。0.1.4 にあった、ボタンの頭文字のキーで選ぶ操作はない。
+9. **キーボードフォーカス**: エディターを開いた後や部品を押した後、フォーカスはどこにもない状態ではなくエディターに移る。エディターはキーを使わないので、キーはこれまでどおりホストに届く。ページの切替のボタンはフォーカスを取らない。
+10. **メーター**: ピークの値が NaN のときは 0 として扱う（0.1.4 は描き方が定まらなかった）。
 
 変えていないもの: パラメーター（ID・順序・範囲・表示・丸め）、状態とプリセットの形式、Factory 音色、DSP、レイテンシー（0）、識別子、版（0.1.4）、ユーザーデータの場所。
 
