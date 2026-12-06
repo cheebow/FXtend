@@ -242,7 +242,8 @@ Align は FXtend 固有の機能として扱い、CheebowAudioKit のコアと S
 
 ## 10. 統合
 
-- `oneshot-align` のコミット（c83f03f、c4e4ad0、4f7921e、51aa4e7、この報告）を push し、CI が合格したあと、`main` へマージコミットで統合した。
+- `oneshot-align` のコミット（c83f03f、c4e4ad0、4f7921e、51aa4e7、b1512da）を push し、CI が合格した（b1512da: 47637070031 success）あと、`main` へマージコミット b8b3846 で統合した。`main` の CI（公開の SDK）: 47638127645 **success**。
+- `main` への統合で、製品のサイト（`docs/`）と README の差は 0（GitHub Pages の再構築は走るが、内容は変わらない）。
 - 製品の版は 0.1.4 のまま。リリース、署名、公証、インストールはしていない。
 - 製品のサイト（`docs/`）と README は変えていない。利用者向けの説明は `development/RELEASE_NOTES_DRAFT.md` にあり、リリースのときに移す。
 
