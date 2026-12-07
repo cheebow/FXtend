@@ -117,8 +117,14 @@ TEST_CASE ("Development pictures and WAVs never replace a file unless told to", 
             for (auto& thread : threads)
                 thread.join();
 
-            // Exactly one of them wrote the file, and the file is one whole picture.
-            REQUIRE (succeeded.load() == 1);
+            // Without overwrite, exactly one of them creates the file. With overwrite, a run that starts
+            // only after another has finished replaces that file, as it should (it replaces what is there
+            // when it starts): more than one may succeed one after another (seen on a busy CI runner,
+            // 2026-12-07). Either way the file is one whole picture and nothing is left behind.
+            if (overwrite)
+                REQUIRE (succeeded.load() >= 1);
+            else
+                REQUIRE (succeeded.load() == 1);
             const auto colour = colourOf (folder.getChildFile (name));
             REQUIRE (std::count (std::begin (colours), std::end (colours), colour) == 1);
             REQUIRE (countTemporaryFiles (folder) == 0);
