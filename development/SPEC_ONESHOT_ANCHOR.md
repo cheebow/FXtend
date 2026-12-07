@@ -60,7 +60,7 @@ Align End は、素材の**最後のフレーム**をレイヤーの終わりに
 | Stopped = Gate | 鍵盤を離すと、後ろの部分も止まる（Natural の余韻も、今までの Gate と同じく止まる） |
 | 再生位置のジャンプ・停止・All Sound Off | 今までどおり、すぐに全部止まる |
 | Export WAV・波形のプレビュー | 後ろの部分は Body End の後（TAIL の領域）に入る。上限は今の `maxTailSeconds`（10 秒。超える分はフェード） |
-| `getTailLengthSeconds()` | 後ろの部分の長さ（最も長いスロット。Pitch を含む）を足す（Natural なら 8 秒 + それ）。ホストのバウンスで切れないように |
+| `getTailLengthSeconds()` | 後ろの部分の長さ（最も長いスロット。Pitch を含む）を足す（Natural なら 8 秒 + それ）。ホストのバウンスで切れないように。問われたときに、今のパラメーターと各スロットの音声の長さから求める（タイマーを待たない。変更・オートメーション・復元の直後、オフラインのレンダーの開始でも今の値。ロック・メモリ確保なし。独立レビューの対応、`c5f7fbf`） |
 
 - 後ろの部分は、Body のレイヤーとは別のバッファーに描き、Body End のエンベロープを掛けない。そのため、アンカーのないレイヤーとアンカーのあるレイヤーが混ざっても、アンカーのないものは今までどおりに終わる（テスト「Anchor next to layers without one…」: 混ぜた出力が、別々の出力の和と 1e-4 以内で一致）。
 - 後ろの部分を鳴らしている間に音声が一時的に読めない（サンプルの差し替え）ときは、元の速さで時間を進める。スロットが空になっても、必ず終わる。
@@ -68,7 +68,7 @@ Align End は、素材の**最後のフレーム**をレイヤーの終わりに
 
 ## 5. UI
 
-- **サムネイル**（SAMPLE パネルの右端）: アンカーの縦線と、上端の小さな三角のつまみ。ドラッグで移動（クリックした位置へ）、Shift で 1/10 の微調整、ダブルクリックで既定（ファイルの終わり＝アンカーなし）に戻す。One-shot + End で Trim の内側にあるときだけ明るく、ほかは薄く表示する。値の書き込みは `juce::ParameterAttachment`（ジェスチャーの開始・終了付き。ホストのオートメーションの書き込みに対応）。サムネイルは、描画を SamplePanel から子のコンポーネントに移した。
+- **サムネイル**（SAMPLE パネルの右端）: アンカーの縦線と、上端の小さな三角のつまみ。ドラッグで移動（クリックした位置へ）、Shift で 1/10 の微調整、ダブルクリックで既定（ファイルの終わり＝アンカーなし）に戻す。One-shot + End で Trim の内側にあるときだけ明るく、ほかは薄く表示する。値の書き込みは `juce::ParameterAttachment`（ジェスチャーの開始・終了付き。ホストのオートメーションの書き込みに対応）。ドラッグの途中で表示するスロットが変わったとき・エディターが閉じたときも、始めたジェスチャーをそのパラメーターで終える（独立レビューの対応、`c5f7fbf`）。サムネイルは、描画を SamplePanel から子のコンポーネントに移した。
 - **「Peak」ボタン**（Clear の右）: Trim の範囲の中で一番大きい位置を検出して Anchor に入れ、**そのスロットを One-shot・Align End に切り替える**（ツールチップに書いた）。ドラッグは Anchor だけを変える。サンプルがない・見つからないときは押せない。Trim の範囲が無音なら、メッセージを出して何も変えない。
   - Peak を足した分、状態の表示が狭くなり、「Off - 3.00 s head cut 0.40 s」が 2 行に折り返された（スナップショットで見つけた）。スロットの欄を 132 → 124 px、Clear を 60 → 56 px、Peak を 52 px にして、状態の表示の幅の減りを 16 px にとどめた。Off のときと Missing のときの文言が 1 行に収まることを、スナップショットで確かめた。
 - **Advanced の ALIGN の行**: `Anchor` の数値の欄（2 列目）。One-shot + End 以外では薄くする。
@@ -90,9 +90,9 @@ Align End は、素材の**最後のフレーム**をレイヤーの終わりに
 
 - `tests/AnchorTests.cpp`（`[sample][anchor]`）: アンカーのフレームが Body End に来る（ホスト 44.1 / 48 / 96 kHz × ファイル 44.1 / 96 kHz × ブロック 1 / 37 / 512 / 4096）。後ろの部分が元の速さ・元の音程で鳴り、リージョンの終わりで終わる。既定値・範囲の外・Trim の両端は Align End と同じ出力（Reverse あり・なし）。Reverse、Pitch +12、レイヤーの End < 1、head cut、テンポの変化（鳴っている間・待っている間・Body End の後）、Fade Out と Amp。再生中に Anchor を動かしても有限で、範囲を出ず、必ず終わる。Stretch / Resample / Loop / One-shot Start では出力が完全に同じ。アンカーのないレイヤーとの混在。Strict / Natural、Restart / Overlap、Gate、ジャンプ。オフラインの書き出し（後ろの部分が TAIL に入る、上限で切ってフェード）。
 - `tests/SamplePeakTests.cpp`: 既知の位置のピーク、Trim の範囲、範囲の最初のフレーム、クリック、Trim の順序、無音・空・音声なし、NaN。
-- `tests/SampleFileTests.cpp`: head cut がアンカーまでで計算される。`getTailLengthSeconds()`（Strict・Natural・Pitch・Align Start・スロット Off）。プリセットに保存され、Anchor のないプリセットは 1.0 で読む。プロジェクトに保存され、開き直しても同じ音（後ろの部分を含む）。
+- `tests/SampleFileTests.cpp`: head cut がアンカーまでで計算される。`getTailLengthSeconds()`（Strict・Natural・Pitch・Align Start・スロット Off。タイマーを使わずに、変更・別スレッドのオートメーション・復元・オフラインのレンダーの開始の直後の値と、実際に鳴る長さ）。プリセットに保存され、Anchor のないプリセットは 1.0 で読む。プロジェクトに保存され、開き直しても同じ音（後ろの部分を含む）。
 - `tests/StateSafetyTests.cpp`: Anchor のない古いプロジェクト（Align はある・ない）を拒まず、1.0 にする。パラメーターの順序と版ヒント。0.1.0 の状態の照合から Anchor の行を除き、1.0 であることを確かめる。
-- `tests/PluginTests.cpp`: エディターの Peak ボタン（One-shot・End に切り替え、ジェスチャー 1 回、ほかのスロットは変えない）、サムネイルのドラッグ・Shift・範囲の外・ダブルクリック。スナップショット `[.snapshot]`「Render the Anchor to PNG files」。
+- `tests/PluginTests.cpp`: エディターの Peak ボタン（One-shot・End に切り替え、ジェスチャー 1 回、ほかのスロットは変えない）、サムネイルのドラッグ・Shift・範囲の外・ダブルクリック（JUCE の送る順の 2 回のクリック）。ドラッグの途中のスロットの切り替え・エディターの破棄でも、ジェスチャーの開始と終了が対になる。スナップショット `[.snapshot]`「Render the Anchor to PNG files」。
 - `tests/RealtimeTests.cpp`: メモリ確保の監視に、Anchor のある場合を加えた（Start / End / End + Anchor を順に、長いブロックでも）。
 
 ## 8. 範囲外
