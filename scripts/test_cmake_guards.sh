@@ -22,8 +22,14 @@ DIST_ARGS=()
 [ -n "${FXTEND_KIT_SDK_REPOSITORY:-}" ] && DIST_ARGS=("-DFXTEND_KIT_SDK_REPOSITORY=$FXTEND_KIT_SDK_REPOSITORY")
 OVERRIDE="${FXTEND_KIT_DIR:-/nonexistent/CheebowAudioKit}"
 common=(-G "Unix Makefiles")
-[ -d "$ROOT/build-dist/_deps/juce-src" ] && common+=("-DFETCHCONTENT_SOURCE_DIR_JUCE=$ROOT/build-dist/_deps/juce-src")
-[ -d "$ROOT/build-dist/_deps/rubberband-src" ] && common+=("-DFETCHCONTENT_SOURCE_DIR_RUBBERBAND=$ROOT/build-dist/_deps/rubberband-src")
+# Reuse the dependencies that an earlier configure already fetched (the release build's folder, or the CI's build-ci):
+# the guards check the configuration, not the download
+for deps in "$ROOT/build-dist/_deps" "$ROOT/build-ci/_deps"; do
+    if [ -d "$deps/juce-src" ] && [ -d "$deps/rubberband-src" ]; then
+        common+=("-DFETCHCONTENT_SOURCE_DIR_JUCE=$deps/juce-src" "-DFETCHCONTENT_SOURCE_DIR_RUBBERBAND=$deps/rubberband-src")
+        break
+    fi
+done
 count=0
 failures=0
 

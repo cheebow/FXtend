@@ -7,21 +7,68 @@
 #   - Configuration guards: scripts/test_cmake_guards.sh (what a distribution build accepts)
 name: build
 
+# Runs for every push of a branch, and for pull requests from forks (a pull request from a branch of this repository is
+# already built by its push). Nothing is built for changes that touch only documents that no build step reads:
+# docs/, development/ and the Markdown files at the top. Everything else (sources, CMake, scripts, the workflow)
+# builds. A manual run (workflow_dispatch) is always possible.
 on:
   push:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!development/**"
+      - "!*.md"
   pull_request:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!development/**"
+      - "!*.md"
   workflow_dispatch:
 
 # Least privilege: read the repository only
 permissions:
   contents: read
 
+# A newer push to the same branch replaces the run of the older commit
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   macos:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+
+      # Compiler cache. ccache decides per file from the compiler itself (its content), the options and the preprocessed
+      # source, so the key below only chooses which cache to start from: the same system, the same compiler and the same
+      # build settings. Sources are always fetched and verified anew (CMake fetches JUCE, Rubber Band and the
+      # CheebowAudioKit SDK as pinned in CMakeLists.txt, and checks every file of the SDK). Without ccache the build is
+      # simply not cached. A branch can start from its own cache and from the cache of the default branch, so the run on
+      # main is kept.
+      - name: Compiler cache (ccache)
+        id: ccache
+        run: |
+          brew install ccache || true
+          if command -v ccache > /dev/null; then
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+            echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
+            for lang in C CXX OBJC OBJCXX; do echo "CMAKE_${lang}_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"; done
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "toolchain=$( (sw_vers; xcodebuild -version; clang --version; cmake --version) | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        if: steps.ccache.outputs.available == 'true'
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-release-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-release-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml') }}-
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-release-
 
       - name: Configure (auto-copy OFF)
         run: |
@@ -29,7 +76,6 @@ jobs:
           cmake -S . -B build-ci "${args[@]}"
 
       - name: Check the configuration (auto-copy OFF, the pinned SDK)
-        # (bash's set -e does not stop on a command negated with "!", so these fail explicitly)
         run: |
           grep -qx 'FXTEND_COPY_PLUGIN_AFTER_BUILD:BOOL=OFF' build-ci/CMakeCache.txt
           grep -qx 'JUCE_COPY_PLUGIN_AFTER_BUILD:BOOL=OFF' build-ci/CMakeCache.txt
@@ -40,8 +86,51 @@ jobs:
       - name: Build
         run: cmake --build build-ci --parallel "$(sysctl -n hw.ncpu)"
 
+      - name: Compiler cache statistics
+        if: steps.ccache.outputs.available == 'true'
+        run: ccache --show-stats
+
       - name: Test
         run: ctest --test-dir build-ci --output-on-failure
 
+  # Configuration guards (scripts/test_cmake_guards.sh), in parallel with the build and the tests (the run fails unless
+  # both pass). The guards reuse the dependencies that the first configure fetched.
+  guards:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compiler cache (ccache)
+        id: ccache
+        run: |
+          brew install ccache || true
+          if command -v ccache > /dev/null; then
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+            echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
+            for lang in C CXX OBJC OBJCXX; do echo "CMAKE_${lang}_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"; done
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "toolchain=$( (sw_vers; xcodebuild -version; clang --version; cmake --version) | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        if: steps.ccache.outputs.available == 'true'
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-guards-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-guards-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml') }}-
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-guards-
+
+      - name: Configure (auto-copy OFF)
+        run: |
+          args=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF)
+          cmake -S . -B build-ci "${args[@]}"
+
       - name: Configuration guards
         run: scripts/test_cmake_guards.sh
+
+      - name: Compiler cache statistics
+        if: steps.ccache.outputs.available == 'true'
+        run: ccache --show-stats
