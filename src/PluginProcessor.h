@@ -314,6 +314,11 @@ private:
     // that saves the state from another thread at the very moment a preset is
     // being loaded can still get a mixture of the old and the new sound in
     // that one save - as it always could.
+    //
+    // setStateInformation does report parameters to the host while it holds
+    // this lock (replaceState). That is safe only because JUCE's VST3 and AU
+    // wrappers drop those reports during a restore the host started (inSetState,
+    // restoringState); check that again whenever JUCE is updated.
     juce::CriticalSection stateLock;
 
     // Set when a state has been restored; taken by the audio thread at the

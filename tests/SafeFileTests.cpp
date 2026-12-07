@@ -16,6 +16,7 @@
 #include <memory>
 #include <thread>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 using namespace fxtend;
@@ -381,6 +382,106 @@ TEST_CASE ("A preset package that fails at any point leaves the files that are t
     FXtendAudioProcessor receiver (laptop.root);
     REQUIRE (receiver.importPresetPackage (package).wasOk());
     REQUIRE (receiver.getSampleInfo (0).loaded);
+}
+
+// Independent review 1, M-1: the place a sample came from is a path out of
+// saved state, so it can name anything. Before the fix, a FIFO stopped locate()
+// for ever (open waits for a writer) and a link to /dev/zero was hashed without
+// end. The alarm ends the test process if that comes back.
+TEST_CASE ("M-1: the original path of a sample is read only as a regular file of a sample's size", "[safefile][samplefile][review1]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    const auto samples = storage.root.getChildFile ("Samples");
+    const auto source = storage.root.getChildFile ("source/tone.wav");
+    writeSineFile (source, 1.0, 440.0);
+
+    SampleManager manager (samples);
+    SampleRef ref;
+    REQUIRE (manager.importFile (source, ref).wasOk());
+    const auto managed = manager.getManagedFile (ref);
+    REQUIRE (managed.deleteFile());
+    const auto odd = storage.root.getChildFile ("odd");
+    REQUIRE (odd.createDirectory());
+    ::alarm (30);
+
+    auto locateAt = [&] (const juce::File& original)
+    {
+        auto moved = ref;
+        moved.originalPath = original.getFullPathName();
+        return manager.locate (moved);
+    };
+
+    SECTION ("A FIFO, a link to an endless device and a folder are 'not found', at once")
+    {
+        const auto pipe = odd.getChildFile ("pipe.wav");
+        REQUIRE (::mkfifo (pipe.getFullPathName().toRawUTF8(), 0600) == 0);
+        REQUIRE_FALSE (locateAt (pipe));
+
+        const auto zero = odd.getChildFile ("zero.wav");
+        REQUIRE (juce::File ("/dev/zero").createSymbolicLink (zero, true));
+        REQUIRE_FALSE (locateAt (zero));
+        REQUIRE_FALSE (locateAt (juce::File ("/dev/zero")));
+        REQUIRE_FALSE (locateAt (odd));
+        REQUIRE_FALSE (locateAt (odd.getChildFile ("missing.wav")));
+        REQUIRE_FALSE (managed.exists());
+        REQUIRE (countTemporaryFiles (samples) == 0);
+
+        // Picking such a file is refused the same way
+        SampleRef none;
+        REQUIRE (manager.importFile (pipe, none).failed());
+        REQUIRE (manager.importFile (zero, none).failed());
+        REQUIRE (none.isEmpty());
+    }
+
+    SECTION ("A file larger than a sample can be is not read (a sparse file: no disk is used)")
+    {
+        const auto big = odd.getChildFile ("big.wav");
+        {
+            juce::FileOutputStream out (big);
+            REQUIRE (out.openedOk());
+            REQUIRE (out.setPosition (SampleManager::maxFileBytes));
+            REQUIRE (out.write ("x", 1));
+        }
+        REQUIRE (big.getSize() == SampleManager::maxFileBytes + 1);
+        const auto started = juce::Time::getMillisecondCounter();
+        REQUIRE_FALSE (locateAt (big));
+        SampleRef none;
+        const auto result = manager.importFile (big, none);
+        REQUIRE (result.failed());
+        REQUIRE (result.getErrorMessage().contains ("too large"));
+        // 512 MB is not hashed: generous, but far below the time that would take on a loaded machine
+        REQUIRE (juce::Time::getMillisecondCounter() - started < 5000u);
+        REQUIRE_FALSE (managed.exists());
+        REQUIRE (big.deleteFile());
+    }
+
+    SECTION ("A regular file, and a link to one, bring the sample back as before")
+    {
+        const auto link = odd.getChildFile ("link.wav");
+        REQUIRE (source.createSymbolicLink (link, true));
+        REQUIRE (locateAt (link));
+        REQUIRE (SampleManager::hashFile (managed) == ref.id);
+        REQUIRE (managed.deleteFile());
+
+        REQUIRE (locateAt (source));
+        REQUIRE (SampleManager::hashFile (managed) == ref.id);
+        REQUIRE (managed.deleteFile());
+
+        // importing through a link works too, and gives the same sample
+        SampleRef viaLink;
+        REQUIRE (manager.importFile (link, viaLink).wasOk());
+        REQUIRE (viaLink.id == ref.id);
+        REQUIRE (managed.deleteFile());
+
+        // another file at that path is not the sample
+        const auto other = odd.getChildFile ("other.wav");
+        writeSineFile (other, 1.0, 999.0);
+        REQUIRE_FALSE (locateAt (other));
+        REQUIRE_FALSE (managed.exists());
+    }
+
+    ::alarm (0);
 }
 
 TEST_CASE ("Samples reach the managed folder whole and verified, or not at all", "[safefile][samplefile]")

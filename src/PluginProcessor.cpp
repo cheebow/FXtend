@@ -1060,6 +1060,13 @@ void FXtendAudioProcessor::notifyHostOfStateChange()
 {
     // Sample assignments are saved with the project but are not parameters,
     // so the host would not otherwise know there is something to save.
+    //
+    // Known limit (independent review 1, X-1): JUCE's VST3 wrapper passes this
+    // on (the host is told the state is dirty); its AU wrapper (9.0.5) does
+    // not look at nonParameterStateChanged, so an AU host hears nothing. The
+    // state itself is complete whenever the host asks for it. Whether an AU
+    // host then offers to save a project in which only a sample was changed
+    // has not been checked in a host.
     updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 

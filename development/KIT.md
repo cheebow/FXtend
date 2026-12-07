@@ -6,7 +6,7 @@
 
 FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**CheebowAudioKit SDK**、https://github.com/cheebow/CheebowAudioKit-SDK 、AGPL-3.0-or-later）の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに `SDK-MANIFEST.json` と全ファイルの SHA-256 を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。Kit のソースの写しは持たない。
 
-固定している SDK: 0.10.0（`ea8f408`。Kit の段階 6F-8。0.9.0 からの差は `plugin/PresetRevision.h` と `CheebowAudioKit::juce_preset_rules` の追加だけ）。その前: 0.9.0（Kit の段階 6F-6。0.8.0 からの差は `plugin/CheckedParameter.h` と `CheebowAudioKit::juce_parameters` の追加だけ）。その前: 0.8.0（Kit の段階 6F-3。0.7.0 からの差は、厳密な数値の解析 `StrictNumberText` の追加だけ。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` と `StrictNumberText` の追加。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
+固定している SDK: 0.12.0（`a079e6b`、元の Kit `91c50cf`。ファイルの追加はない。変わったのは `SafeFile`（開いてから確かめる上限つきの読み取り）、`StateValidation`（範囲の処理）、`PresetRevision.h`（`readLimited`）、`HostNotifier`（渡した後の照合）、`juce_preset_rules` が Core をリンクすること）。Kit の段階 6H-R。下の「独立コードレビュー 1 への対応」）。その前: 0.10.0（`ea8f408`。Kit の段階 6F-8。0.9.0 からの差は `plugin/PresetRevision.h` と `CheebowAudioKit::juce_preset_rules` の追加だけ）。その前: 0.9.0（Kit の段階 6F-6。0.8.0 からの差は `plugin/CheckedParameter.h` と `CheebowAudioKit::juce_parameters` の追加だけ）。その前: 0.8.0（Kit の段階 6F-3。0.7.0 からの差は、厳密な数値の解析 `StrictNumberText` の追加だけ。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` と `StrictNumberText` の追加。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
 
 | 部品 | Kit から | FXtend に残すもの |
 |---|---|---|
@@ -67,3 +67,14 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 - CTest `fxtend_no_test_hooks`: プラグインのバイナリーに注入口がないこと（テストのプログラムには入っていることが対照）。
 - CI: `.github/workflows/build.yml`（構成・自動コピーの確認・ビルド・CTest・構成の検査）。
 - JUCE（9.0.5）、Rubber Band、Catch2 は、これまでどおりタグで取得している（Kit の LEGACY-015。段階 6H で扱う）。
+
+## 独立コードレビュー 1 への対応（Kit の段階 6H-R、2026-12-07）
+
+レビューは `CheebowAudioKit/docs/COMMONIZATION_INDEPENDENT_REVIEW_1.md`（M-1、K-1、X-1、X-2）、結果は `CheebowAudioKit/docs/COMMONIZATION_6H_HR_REPORT.md`。
+
+- **M-1（管理フォルダーの外のサンプル）**: 取り込むファイル（利用者が選んだもの）と、保存された状態・プリセットが指す元のファイル（`SampleManager::locate`）は、名前で確かめてから開いていた。その名前が FIFO・デバイスだと読み取りが終わらず、巨大なファイルは上限なしにハッシュを計算していた。Kit の `RegularFileReader`（開いてから確かめる）で読む（`OutsideFileStream`・`hashOutsideFile`）: 通常ファイルで、`maxFileBytes` 以下のものだけを読み、読んでいる間に変わったものは使わない。**通常ファイルへのリンクは今までどおり読める**。
+- **プリセットの一覧（K-1）**: 一覧の読み取りを Kit の `readLimited` にした。フォルダーに FIFO・デバイスがあっても一覧が止まらない。
+- **文面**: 取り込みで、大きすぎるファイルは「The sample "…" is too large.」、読めないものは「"…" could not be read.」。
+- **X-1（既知の制限）**: サンプルだけを変えたとき、JUCE 9.0.5 の AU のラッパーは `nonParameterStateChanged` を見ないので、AU のホストへは変更が伝わらない。状態そのものは、ホストが求めたときに完全に返す。AU のホストが、そのプロジェクトの保存を促すかは、ホストで確かめていない。
+- **X-2**: `stateLock` を持ったままパラメーターをホストへ報告する経路は、JUCE のラッパーが、ホストが始めた復元の間の報告を捨てることに依存している。JUCE を更新するときに確かめ直す（`src/PluginProcessor.h` の注記）。動作は変えていない。
+- 変えていないもの: 状態とプリセットの形式、サンプルの ID（SHA-256）、パラメーター、DSP、UI、JUCE（9.0.5）、製品の版。

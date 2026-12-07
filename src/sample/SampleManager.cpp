@@ -2,6 +2,8 @@
 #include "../SafeFile.h"
 #include "../Storage.h"
 
+#include <cheebow/audio/SafeFile.h>
+
 #include <juce_cryptography/juce_cryptography.h>
 
 namespace fxtend
@@ -41,6 +43,64 @@ juce::String SampleManager::hashFile (const juce::File& file)
     return juce::SHA256 (file).toHexString();
 }
 
+namespace
+{
+    namespace kitfiles = cheebow::audio::files;
+
+    // A file outside the managed folder (the place a sample came from: a path
+    // out of a project or a preset, or a file the user picked). It is opened
+    // first and then checked, so what is read is what was checked: a regular
+    // file of at most maxBytes. A FIFO, a device or a folder is refused without
+    // reading (no waiting, no endless read), and no more than maxBytes is read.
+    // A link to a regular file is followed, as before.
+    class OutsideFileStream final : public juce::InputStream
+    {
+    public:
+        OutsideFileStream (const juce::File& file, juce::int64 maxBytes)
+            : reader (file.getFullPathName().toStdString(), maxBytes, kitfiles::LinkPolicy::follow) {}
+
+        kitfiles::ReadStatus status() const noexcept   { return reader.status(); }
+        bool readWholeUnchanged()                      { return reader.finish() == kitfiles::ReadStatus::ok; }
+
+        juce::int64 getTotalLength() override          { return reader.size(); }
+        bool isExhausted() override                    { return ended || reader.status() != kitfiles::ReadStatus::ok; }
+        juce::int64 getPosition() override             { return position; }
+        bool setPosition (juce::int64) override        { return false; }
+
+        int read (void* destination, int maxBytesToRead) override
+        {
+            const auto count = reader.read (destination, maxBytesToRead);
+
+            if (count <= 0)
+            {
+                ended = true;
+                return 0;
+            }
+
+            position += count;
+            return (int) count;
+        }
+
+    private:
+        kitfiles::RegularFileReader reader;
+        juce::int64 position = 0;
+        bool ended = false;
+    };
+
+    // The SHA-256 of such a file, or empty when it is not a regular file of at
+    // most maxBytes, cannot be read, or changed while it was read.
+    juce::String hashOutsideFile (const juce::File& file, juce::int64 maxBytes)
+    {
+        OutsideFileStream stream (file, maxBytes);
+
+        if (stream.status() != kitfiles::ReadStatus::ok)
+            return {};
+
+        const auto hash = juce::SHA256 (stream).toHexString();
+        return stream.readWholeUnchanged() ? hash : juce::String();
+    }
+}
+
 juce::Result SampleManager::importFile (const juce::File& source, SampleRef& ref) const
 {
     if (! source.existsAsFile())
@@ -48,6 +108,18 @@ juce::Result SampleManager::importFile (const juce::File& source, SampleRef& ref
 
     if (! hasSupportedExtension (source))
         return juce::Result::fail ("Only WAV and AIFF files can be loaded.");
+
+    // Before anything opens it by name: a FIFO or a device named like a sample
+    // would stop here for ever, and nothing larger than maxFileBytes is stored.
+    {
+        const OutsideFileStream probe (source, maxFileBytes);
+
+        if (probe.status() == kitfiles::ReadStatus::tooLarge)
+            return juce::Result::fail ("The sample \"" + source.getFileName() + "\" is too large.");
+
+        if (probe.status() != kitfiles::ReadStatus::ok)
+            return juce::Result::fail ("\"" + source.getFileName() + "\" could not be read.");
+    }
 
     {
         const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (source));
@@ -63,7 +135,11 @@ juce::Result SampleManager::importFile (const juce::File& source, SampleRef& ref
     }
 
     SampleRef imported;
-    imported.id = hashFile (source);
+    imported.id = hashOutsideFile (source, maxFileBytes);
+
+    if (imported.id.isEmpty())
+        return juce::Result::fail ("\"" + source.getFileName() + "\" could not be read.");
+
     imported.fileName = imported.id + source.getFileExtension().toLowerCase();
     imported.name = source.getFileName();
     imported.originalPath = source.getFullPathName();
@@ -77,9 +153,9 @@ juce::Result SampleManager::importFile (const juce::File& source, SampleRef& ref
     }
     else
     {
-        juce::FileInputStream stream (source);
+        OutsideFileStream stream (source, maxFileBytes);
 
-        if (! stream.openedOk())
+        if (stream.status() != kitfiles::ReadStatus::ok)
             return juce::Result::fail ("\"" + source.getFileName() + "\" could not be read.");
 
         if (const auto stored = storeVerified (stream, imported, maxFileBytes); stored.failed())
@@ -193,13 +269,16 @@ bool SampleManager::locate (const SampleRef& ref) const
 
     // The managed copy is gone (or this is another computer). Take the
     // original only if it is byte-for-byte the file the project was made with.
+    // The path comes from saved state (a project or a preset from anywhere),
+    // so it may name anything: it is read only as a regular file of at most
+    // maxFileBytes (hashOutsideFile), and storeVerified checks what was copied.
     const juce::File original (ref.originalPath);
 
     if (ref.originalPath.isNotEmpty() && juce::File::isAbsolutePath (ref.originalPath)
-        && original.existsAsFile() && hashFile (original) == ref.id)
+        && hashOutsideFile (original, maxFileBytes) == ref.id)
     {
-        juce::FileInputStream stream (original);
-        return stream.openedOk() && storeVerified (stream, ref, maxFileBytes).wasOk();
+        OutsideFileStream stream (original, maxFileBytes);
+        return stream.status() == kitfiles::ReadStatus::ok && storeVerified (stream, ref, maxFileBytes).wasOk();
     }
 
     return false;

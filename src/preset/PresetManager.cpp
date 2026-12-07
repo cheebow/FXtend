@@ -35,7 +35,10 @@ namespace
         if (file.getSize() > PresetSerializer::maxFileBytes)
             return juce::Result::fail ("The preset file is too large to be a preset: " + file.getFullPathName());
 
-        if (! file.loadFileAsData (bytes))
+        // Opened first, then checked: only a regular file (or a link to one) of
+        // at most that size is read, so a FIFO or a device in the folder cannot
+        // stop the list (the Kit's readLimited; independent review 1, K-1).
+        if (! revisions::readLimited (file, PresetSerializer::maxFileBytes, bytes))
             return juce::Result::fail ("The preset file could not be read: " + file.getFullPathName());
 
         return PresetSerializer::fromJson (juce::String::createStringFromData (bytes.getData(), (int) bytes.getSize()), preset);

@@ -11,6 +11,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cerrno>
+#include <sys/stat.h>
+#include <unistd.h>
 
 using namespace fxtend;
 using namespace fxtest;
@@ -379,6 +381,40 @@ TEST_CASE ("A preset that is too large to be read back is not written", "[preset
     PresetData loaded;
     REQUIRE (manager.load (manager.indexOf ("Large"), loaded).wasOk());
     REQUIRE (loaded.sampleRefs[0].originalPath.length() == (int) PresetSerializer::maxFileBytes - 20000);
+}
+
+// Independent review 1, K-1 (the Kit's readLimited): a FIFO or a link to an
+// endless device with a preset's name used to stop the list (open waits for a
+// writer; /dev/zero has no end). The alarm ends the test process if it does.
+TEST_CASE ("A FIFO or a device in the preset folder does not stop the list", "[presetguard][review1]")
+{
+    TempStorage storage;
+    const auto folder = storage.root.getChildFile ("Presets");
+    TestManager manager (folder);
+    REQUIRE (manager.saveUser ("Real", markedPreset (0.3f)).wasOk());
+    const auto real = folder.getChildFile ("Real.fxpreset");
+    REQUIRE (real.existsAsFile());
+    ::alarm (30);
+
+    const auto pipe = folder.getChildFile ("Pipe.fxpreset");
+    REQUIRE (::mkfifo (pipe.getFullPathName().toRawUTF8(), 0600) == 0);
+    const auto zero = folder.getChildFile ("Zero.fxpreset");
+    REQUIRE (juce::File ("/dev/zero").createSymbolicLink (zero, true));
+
+    manager.refresh();
+    REQUIRE (manager.indexOf ("Real") >= 0);
+    REQUIRE (manager.indexOf ("Pipe") == -1);
+    REQUIRE (manager.indexOf ("Zero") == -1);
+
+    // saving still works with those in the folder, and they are left alone
+    REQUIRE (manager.saveUser ("Another", markedPreset (0.4f)).wasOk());
+    REQUIRE (pipe.exists());
+    REQUIRE (zero.isSymbolicLink());
+
+    // the real preset is still read
+    PresetData loaded;
+    REQUIRE (manager.load (manager.indexOf ("Real"), loaded).wasOk());
+    ::alarm (0);
 }
 
 TEST_CASE ("A preset save that fails at any point leaves the preset folder exactly as it was", "[presetguard]")
