@@ -2,7 +2,7 @@
 
 ## ビルドと検証：インストール済みプラグインを変えない
 
-`FXTEND_COPY_PLUGIN_AFTER_BUILD` の既定値は `ON` です。有効なままビルドすると、ビルドの最後に `~/Library/Audio/Plug-Ins` へ AU と VST3 がインストールされます。2026-12-01 に、引数の渡し方の誤りでこれが起きました（`development/MAINTENANCE_COMPLETION_REPORT.md` §8）。
+`FXTEND_COPY_PLUGIN_AFTER_BUILD` の既定値は `OFF` です（2026-12-07、Kit 段階 6H の H-7。それまでは `ON`）。コピーするのは、`-DFXTEND_COPY_PLUGIN_AFTER_BUILD=ON` を明示したビルドだけです。配布用ビルド、CI（環境変数 `CI`）、`-DCHEEBOW_FORBID_PLUGIN_COPY=ON` を付けた検証用ビルドでは、`ON` は構成が止まります。**既定値を変えても、前に構成したビルドフォルダーのキャッシュに残った `ON` は `ON` のままです**（下の 3 の確認は、今までどおり毎回行う）。`ON` のままビルドすると、ビルドの最後に `~/Library/Audio/Plug-Ins` へ AU と VST3 がインストールされます。2026-12-01 に、引数の渡し方の誤りでこれが起きました（`development/MAINTENANCE_COMPLETION_REPORT.md` §8）。
 
 検証用のビルドでは、必ず次の順に行います。
 
@@ -36,6 +36,8 @@
 5. **明示的な許可なしに、プラグインをインストールしない。** コピー、上書き、削除、インストーラーの実行のどれも、その都度の許可が要る。以前の許可は、次の作業には及ばない。
 
 テストだけが必要な場合は、`--target FXtendTests` でテストだけをビルドする（プラグインのコピーは走らない）。
+
+自動コピーの検査（厳密な `ON`／`OFF`、1 つの文字列にまとめた `-D`、配布用ビルド・CI・`-DCHEEBOW_FORBID_PLUGIN_COPY=ON` での `ON`）の本体は、シリーズ共通の CheebowAudioKit-Shared の `cmake/CheebowProductBuild.cmake` で、`scripts/test_cmake_guards.sh` が確かめる（構成だけ。Kit 段階 6H の H-7）。検証用のビルドには `-DCHEEBOW_FORBID_PLUGIN_COPY=ON` も付ける。検証のコマンドは `HOME`・`CFFIXED_USER_HOME`・`TMPDIR` を空のフォルダーにして実行する（`HOME` だけでは、JUCE は本来のホームを使う。2026-12-07 に `~/Library/Caches/FXtendTests` が残った）。
 
 ## CheebowAudioKit SDK への依存（development/KIT.md）
 

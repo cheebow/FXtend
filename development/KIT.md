@@ -6,7 +6,7 @@
 
 FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**CheebowAudioKit-Shared**、https://github.com/cheebow/CheebowAudioKit-Shared 、AGPL-3.0-or-later。2026-12-07 に CheebowAudioKit-SDK から改名した。履歴・タグ・コミットは同じで、前の URL は転送される。この文書の「SDK」は、これのこと）の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに `SDK-MANIFEST.json` と全ファイルの SHA-256 を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。Kit のソースの写しは持たない。
 
-固定している SDK: 0.12.0（`a079e6b`、元の Kit `91c50cf`。ファイルの追加はない。変わったのは `SafeFile`（開いてから確かめる上限つきの読み取り）、`StateValidation`（範囲の処理）、`PresetRevision.h`（`readLimited`）、`HostNotifier`（渡した後の照合）、`juce_preset_rules` が Core をリンクすること）。Kit の段階 6H-R。下の「独立コードレビュー 1 への対応」）。その前: 0.10.0（`ea8f408`。Kit の段階 6F-8。0.9.0 からの差は `plugin/PresetRevision.h` と `CheebowAudioKit::juce_preset_rules` の追加だけ）。その前: 0.9.0（Kit の段階 6F-6。0.8.0 からの差は `plugin/CheckedParameter.h` と `CheebowAudioKit::juce_parameters` の追加だけ）。その前: 0.8.0（Kit の段階 6F-3。0.7.0 からの差は、厳密な数値の解析 `StrictNumberText` の追加だけ。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` と `StrictNumberText` の追加。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
+固定している SDK: 0.13.0（`e2b208d`、元の Kit `7da353c`。Kit の段階 6H の H-7、2026-12-07。コードは 0.12.0 と同じで、足されたのは CMake の 3 ファイルと Core の可視性の指定。**ビルドの検査の本体は、シリーズ共通の `cmake/CheebowProductBuild.cmake` になった**: 自動コピー（既定を OFF にした。`-DFXTEND_COPY_PLUGIN_AFTER_BUILD=ON` を明示したビルドだけがコピーし、配布用ビルド・CI・`-DCHEEBOW_FORBID_PLUGIN_COPY=ON` では構成が止まる。FXtend になかった厳密な `ON`／`OFF` とまとめた `-D` の検査も入った = LEGACY-014 の解消）、取得した共有ライブラリーの照合、JUCE・Rubber Band・Catch2 の取得と検証（`cheebow_product_fetch_dependency`。固定は同じ値）。共有ライブラリーを取得する前に要る処理は `CMakeLists.txt` に残した。**Rubber Band のシンボルを公開しない**（独立レビュー 1 の S-1。`cheebow_hide_symbols(rubberband)`、Kit の Core も hidden）: 公開シンボルは 712 個（うち `RubberBand::` 372 個と C の API）から 245 個（JUCE の C のシンボルとエントリーポイント）になった。音は変わらない。検証は `../CheebowAudioKit/docs/COMMONIZATION_6H_H7_REPORT.md`）。その前: 0.12.0（`a079e6b`、元の Kit `91c50cf`。ファイルの追加はない。変わったのは `SafeFile`（開いてから確かめる上限つきの読み取り）、`StateValidation`（範囲の処理）、`PresetRevision.h`（`readLimited`）、`HostNotifier`（渡した後の照合）、`juce_preset_rules` が Core をリンクすること）。Kit の段階 6H-R。下の「独立コードレビュー 1 への対応」）。その前: 0.10.0（`ea8f408`。Kit の段階 6F-8。0.9.0 からの差は `plugin/PresetRevision.h` と `CheebowAudioKit::juce_preset_rules` の追加だけ）。その前: 0.9.0（Kit の段階 6F-6。0.8.0 からの差は `plugin/CheckedParameter.h` と `CheebowAudioKit::juce_parameters` の追加だけ）。その前: 0.8.0（Kit の段階 6F-3。0.7.0 からの差は、厳密な数値の解析 `StrictNumberText` の追加だけ。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` と `StrictNumberText` の追加。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
 
 | 部品 | Kit から | FXtend に残すもの |
 |---|---|---|
@@ -61,7 +61,7 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 
 ## ビルドの約束
 
-- 構成では自動コピーを OFF にする（`-DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF`、既定は ON。`CLAUDE.md`）。`-DFETCHCONTENT_FULLY_DISCONNECTED=ON` は使わない（SDK を取得できない）。
+- 構成では自動コピーを OFF にする（`-DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF`。既定も OFF（2026-12-07 から）。検証用のビルドには `-DCHEEBOW_FORBID_PLUGIN_COPY=ON` も付ける。`CLAUDE.md`）。`-DFETCHCONTENT_FULLY_DISCONNECTED=ON` は使わない（SDK を取得できない）。
 - 公開前の SDK は `-DFXTEND_KIT_SDK_REPOSITORY=file://<ローカルの SDK のリポジトリー>`。Kit と一緒に変えるときだけ `-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=<手元の CheebowAudioKit>`。
 - 配布用ビルド（`-DFXTEND_DISTRIBUTION_BUILD=ON`、`scripts/package-macos.sh`）は、手元の Kit（キャッシュに残ったものを含む）、FetchContent の切り離し、自動コピーを拒否し、固定した SDK だけを使う（`scripts/test_cmake_guards.sh` が確かめる）。
 - CTest `fxtend_no_test_hooks`: プラグインのバイナリーに注入口がないこと（テストのプログラムには入っていることが対照）。

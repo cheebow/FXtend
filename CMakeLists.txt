@@ -12,7 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 option(FXTEND_BUILD_TESTS "Build the engine test suite" ON)
-option(FXTEND_COPY_PLUGIN_AFTER_BUILD "Install built plugins into the user plugin folders" ON)
+option(FXTEND_COPY_PLUGIN_AFTER_BUILD "Development builds only: copy the built plug-ins into ~/Library/Audio/Plug-Ins (the default is OFF)" OFF)
 
 # ---------------------------------------------------------------------------
 # CheebowAudioKit SDK (Core と共通 UI。development/KIT.md)
@@ -30,9 +30,9 @@ option(FXTEND_COPY_PLUGIN_AFTER_BUILD "Install built plugins into the user plugi
 # 配布 (-DFXTEND_DISTRIBUTION_BUILD=ON、scripts/package-macos.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、自動コピーなし (FXtend に開発用の識別子はない)。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(FXTEND_KIT_SDK_VERSION "0.12.0")
-set(FXTEND_KIT_SDK_COMMIT "a079e6b310297a272a0cf00aefabd6bd023bca98")
-set(FXTEND_KIT_SOURCE_COMMIT "91c50cf1108eb14ae0668a98922f4a748d27cab7")
+set(FXTEND_KIT_SDK_VERSION "0.13.0")
+set(FXTEND_KIT_SDK_COMMIT "e2b208dc9d1d7857a54d88dcc471c0bee55d10cf")
+set(FXTEND_KIT_SOURCE_COMMIT "7da353c3c7123b994c9ae7714f6a701116761957")
 # The public repository was renamed from CheebowAudioKit-SDK to CheebowAudioKit-Shared (2026-12-07); the old URL
 # redirects, history, tags and commit SHAs are the same. The name inside SDK-MANIFEST.json ("CheebowAudioKit-SDK",
 # checked below) identifies the manifest and was not renamed.
@@ -40,14 +40,13 @@ set(FXTEND_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-Shared
     "Git URL of the CheebowAudioKit SDK (the pinned commit decides the content)")
 option(FXTEND_DISTRIBUTION_BUILD "Distribution build (scripts/package-macos.sh): no auto-copy, the pinned SDK only" OFF)
 
+# Before the shared library is fetched (so these cannot come from it): a distribution build does not use a local
+# CheebowAudioKit (also not one left in the cache) and does not skip the fetch of the pinned commit.
 set(_fxtend_kit_override "")
 if(DEFINED FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT AND NOT "${FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT}" STREQUAL "")
     set(_fxtend_kit_override "${FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT}")
 endif()
 if(FXTEND_DISTRIBUTION_BUILD)
-    if(NOT FXTEND_COPY_PLUGIN_AFTER_BUILD STREQUAL "OFF")
-        message(FATAL_ERROR "FXTEND_DISTRIBUTION_BUILD=ON needs FXTEND_COPY_PLUGIN_AFTER_BUILD=OFF")
-    endif()
     if(NOT _fxtend_kit_override STREQUAL "")
         message(FATAL_ERROR "A distribution build does not accept the local CheebowAudioKit FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT="
                             "\"${_fxtend_kit_override}\" (possibly left in the CMake cache): it builds from the pinned SDK only. "
@@ -60,149 +59,72 @@ if(FXTEND_DISTRIBUTION_BUILD)
     endforeach()
 endif()
 
+# ---------------------------------------------------------------------------
+# CheebowAudioKit-Shared: fetch, the build checks it brings (cmake/CheebowProductBuild.cmake), and the dependencies
+# ---------------------------------------------------------------------------
+# The shared library is fetched here and added further down, after JUCE (SOURCE_SUBDIR names a folder without a
+# CMakeLists.txt, so FetchContent_MakeAvailable fetches and does not add it): its checks run before anything else
+# is fetched or configured. The checks are the same for every product of the series:
+#   - the auto-copy of built plug-ins is OFF unless an explicit development build asks for it (never a
+#     distribution build, CI, or a build with -DCHEEBOW_FORBID_PLUGIN_COPY=ON); values that are not exactly
+#     ON / OFF, several -D options in one string and contradicting settings stop the configuration
+#   - the fetched library is the pinned export (SDK-MANIFEST.json), or it says what it is instead
+#   - the dependencies are the pinned ones
 include(FetchContent)
+FetchContent_Declare(CheebowAudioKit GIT_REPOSITORY "${FXTEND_KIT_SDK_REPOSITORY}" GIT_TAG "${FXTEND_KIT_SDK_COMMIT}" SOURCE_SUBDIR cmake)
+FetchContent_MakeAvailable(CheebowAudioKit)
+if(FXTEND_DISTRIBUTION_BUILD)
+    # Before any code of the fetched tree runs: it is the pinned commit, with nothing changed or added.
+    find_package(Git REQUIRED)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${cheebowaudiokit_SOURCE_DIR}" rev-parse HEAD
+                    OUTPUT_VARIABLE _fxtend_kit_head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${cheebowaudiokit_SOURCE_DIR}" status --porcelain --untracked-files=all
+                    OUTPUT_VARIABLE _fxtend_kit_status OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(NOT _fxtend_kit_head STREQUAL FXTEND_KIT_SDK_COMMIT OR NOT _fxtend_kit_status STREQUAL "")
+        message(FATAL_ERROR "The CheebowAudioKit SDK in ${cheebowaudiokit_SOURCE_DIR} is not the pinned commit ${FXTEND_KIT_SDK_COMMIT}: "
+                            "it is at \"${_fxtend_kit_head}\", changed or added files: \"${_fxtend_kit_status}\"")
+    endif()
+endif()
+if(NOT EXISTS "${cheebowaudiokit_SOURCE_DIR}/cmake/CheebowProductBuild.cmake")
+    message(FATAL_ERROR "FXtend needs CheebowAudioKit-Shared 0.13.0 or later (cmake/CheebowProductBuild.cmake), "
+                        "which ${cheebowaudiokit_SOURCE_DIR} does not have")
+endif()
+include("${cheebowaudiokit_SOURCE_DIR}/cmake/CheebowProductBuild.cmake")
+cheebow_product_check_copy(PREFIX FXTEND COPY_VARIABLE FXTEND_COPY_PLUGIN_AFTER_BUILD DISTRIBUTION_VARIABLE FXTEND_DISTRIBUTION_BUILD)
+cheebow_product_verify_shared(PREFIX FXTEND DISTRIBUTION_VARIABLE FXTEND_DISTRIBUTION_BUILD)
 
-# JUCE is pinned to a full commit: the same one as CheebowAudioKit and the other plug-ins of the series
-# (9.0.6). It is fetched as the archive of that commit and checked against the SHA-256 of that archive, so
-# that a different JUCE is never built silently. JUCE's own sources are not changed.
-# A local JUCE (-DFETCHCONTENT_SOURCE_DIR_JUCE=<checkout>, to avoid the download) must be that version too.
+# JUCE is pinned to a full commit: the same one as CheebowAudioKit and the other plug-ins of the series (9.0.6).
+# The archive of that commit is checked against its SHA-256, and a local JUCE
+# (-DFETCHCONTENT_SOURCE_DIR_JUCE=<checkout>, to avoid the download) must be that version too, so that a different
+# JUCE is never built silently. JUCE's own sources are not changed.
 set(FXTEND_JUCE_VERSION "9.0.6")
 set(FXTEND_JUCE_COMMIT "654bdbc7a9db0dae90849b44abe91f339e9f0768")
 set(FXTEND_JUCE_ARCHIVE_SHA256 "152ac7a137bf738454ee49309ae969d0ae3abdeef7ebf1fb0c479c1f9ccc39b9")
-FetchContent_Declare(JUCE
-    URL "https://github.com/juce-framework/JUCE/archive/${FXTEND_JUCE_COMMIT}.tar.gz"
-    URL_HASH "SHA256=${FXTEND_JUCE_ARCHIVE_SHA256}"
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-FetchContent_MakeAvailable(JUCE)
-
-# The JUCE that is really used (the archive above, or a local one): its version, and for a Git checkout its commit.
-file(STRINGS "${juce_SOURCE_DIR}/CMakeLists.txt" _fxtend_juce_project REGEX "^project\\(JUCE VERSION ")
-if(NOT _fxtend_juce_project MATCHES "VERSION ${FXTEND_JUCE_VERSION} ")
-    message(FATAL_ERROR "FXtend is built with JUCE ${FXTEND_JUCE_VERSION} (${FXTEND_JUCE_COMMIT}), but ${juce_SOURCE_DIR} is "
-                        "\"${_fxtend_juce_project}\". Remove -DFETCHCONTENT_SOURCE_DIR_JUCE, or point it at JUCE ${FXTEND_JUCE_VERSION}.")
-endif()
-if(EXISTS "${juce_SOURCE_DIR}/.git")
-    find_package(Git QUIET)
-    if(Git_FOUND)
-        execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${juce_SOURCE_DIR}" rev-parse HEAD
-                        OUTPUT_VARIABLE _fxtend_juce_head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-        if(NOT _fxtend_juce_head STREQUAL FXTEND_JUCE_COMMIT)
-            message(FATAL_ERROR "FXtend is built with JUCE ${FXTEND_JUCE_COMMIT}, but the checkout ${juce_SOURCE_DIR} is at \"${_fxtend_juce_head}\".")
-        endif()
-    endif()
-endif()
+cheebow_product_fetch_dependency(NAME JUCE REPOSITORY https://github.com/juce-framework/JUCE VERSION "${FXTEND_JUCE_VERSION}"
+    COMMIT "${FXTEND_JUCE_COMMIT}" SHA256 "${FXTEND_JUCE_ARCHIVE_SHA256}")
 
 # Rubber Band (GPL) does the pitch-preserving time stretch. It has no CMake
 # build of its own; its single-file build is all that is needed here.
-# Pinned to the full commit that the tag v4.0.0 points at (checked against the SHA-256 of its archive).
-set(FXTEND_RUBBERBAND_VERSION "4.0.0")
-set(FXTEND_RUBBERBAND_COMMIT "1d95888bec3ae0a17c0c4af791810d5a63f6bc35")
-set(FXTEND_RUBBERBAND_ARCHIVE_SHA256 "0d6fe8fcc54d8e0b7da1a67ebdb0129dd62f983ecbfb66650c65f977d46fe20f")
-FetchContent_Declare(rubberband
-    URL "https://github.com/breakfastquay/rubberband/archive/${FXTEND_RUBBERBAND_COMMIT}.tar.gz"
-    URL_HASH "SHA256=${FXTEND_RUBBERBAND_ARCHIVE_SHA256}"
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-FetchContent_MakeAvailable(rubberband)
+# Pinned to the full commit that the tag v4.0.0 points at (the archive is checked against its SHA-256).
+cheebow_product_fetch_dependency(NAME rubberband REPOSITORY https://github.com/breakfastquay/rubberband
+    COMMIT 1d95888bec3ae0a17c0c4af791810d5a63f6bc35
+    SHA256 0d6fe8fcc54d8e0b7da1a67ebdb0129dd62f983ecbfb66650c65f977d46fe20f)
 
 add_library(rubberband STATIC ${rubberband_SOURCE_DIR}/single/RubberBandSingle.cpp)
 target_include_directories(rubberband SYSTEM PUBLIC ${rubberband_SOURCE_DIR})
 target_compile_options(rubberband PRIVATE -w)
 set_target_properties(rubberband PROPERTIES POSITION_INDEPENDENT_CODE ON FOLDER "Dependencies")
+# Rubber Band is linked into the plug-in as a static library: its symbols are not exported from the plug-in, so that
+# another plug-in in the same host that also contains Rubber Band cannot share, or clash over, this copy.
+cheebow_hide_symbols(rubberband)
 
 if(APPLE)
     target_link_libraries(rubberband PUBLIC "-framework Accelerate")
 endif()
 
-# ---------------------------------------------------------------------------
-# CheebowAudioKit SDK の取得と検証 (固定と配布用ビルドの前提の検査は、JUCE の取得より前。上)
-# ---------------------------------------------------------------------------
-# 共通 UI (CheebowAudioKit::juce_ui) は FXtend の JUCE (上で取得済み) でコンパイルする (development/KIT.md の「共通 UI」)
+# The shared library itself: Core, and the parts built with this product's JUCE (added above).
 set(CHEEBOW_KIT_WITH_JUCE ON CACHE BOOL "FXtend uses the Kit's Core and its common UI (built with FXtend's JUCE)" FORCE)
-FetchContent_Declare(CheebowAudioKit GIT_REPOSITORY "${FXTEND_KIT_SDK_REPOSITORY}" GIT_TAG "${FXTEND_KIT_SDK_COMMIT}" EXCLUDE_FROM_ALL)
-FetchContent_MakeAvailable(CheebowAudioKit)
-find_package(Git REQUIRED)
-
-# <dir> は、SDK-MANIFEST.json が記述するとおりの、FXTEND_KIT_SOURCE_COMMIT から書き出した SDK か
-function(fxtend_check_sdk dir out_problem)
-    set(_problem "")
-    file(READ "${dir}/SDK-MANIFEST.json" _manifest)
-    string(JSON _name GET "${_manifest}" name)
-    string(JSON _version GET "${_manifest}" version)
-    string(JSON _source GET "${_manifest}" source commit)
-    if(NOT _name STREQUAL "CheebowAudioKit-SDK" OR NOT _version STREQUAL FXTEND_KIT_SDK_VERSION OR NOT _source STREQUAL FXTEND_KIT_SOURCE_COMMIT)
-        set(_problem "it is ${_name} ${_version} from ${_source}, not CheebowAudioKit-SDK ${FXTEND_KIT_SDK_VERSION} from ${FXTEND_KIT_SOURCE_COMMIT}")
-    endif()
-    set(_listed "SDK-MANIFEST.json")
-    string(JSON _count LENGTH "${_manifest}" files)
-    math(EXPR _last "${_count} - 1")
-    foreach(_i RANGE ${_last})
-        string(JSON _path GET "${_manifest}" files ${_i} path)
-        string(JSON _sha GET "${_manifest}" files ${_i} sha256)
-        list(APPEND _listed "${_path}")
-        if(NOT EXISTS "${dir}/${_path}")
-            string(APPEND _problem " ${_path} is missing;")
-        else()
-            file(SHA256 "${dir}/${_path}" _actual)
-            if(NOT _actual STREQUAL _sha)
-                string(APPEND _problem " ${_path} differs from SDK-MANIFEST.json;")
-            endif()
-        endif()
-    endforeach()
-    file(GLOB_RECURSE _present LIST_DIRECTORIES false RELATIVE "${dir}" "${dir}/*")
-    list(FILTER _present EXCLUDE REGEX "^\\.git/")
-    list(REMOVE_ITEM _present ".git")
-    list(REMOVE_ITEM _present ${_listed})
-    if(_present)
-        string(APPEND _problem " files that are not part of the SDK: ${_present};")
-    endif()
-    set(${out_problem} "${_problem}" PARENT_SCOPE)
-endfunction()
-
-set(_fxtend_kit_dir "${cheebowaudiokit_SOURCE_DIR}")
-execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_fxtend_kit_dir}" rev-parse HEAD
-                OUTPUT_VARIABLE _fxtend_kit_head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_fxtend_kit_dir}" status --porcelain --untracked-files=all
-                OUTPUT_VARIABLE _fxtend_kit_status OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-if(EXISTS "${_fxtend_kit_dir}/SDK-MANIFEST.json")
-    fxtend_check_sdk("${_fxtend_kit_dir}" _fxtend_sdk_problem)
-    if(NOT _fxtend_kit_head STREQUAL FXTEND_KIT_SDK_COMMIT)
-        string(APPEND _fxtend_sdk_problem " the commit is ${_fxtend_kit_head}, not the pinned ${FXTEND_KIT_SDK_COMMIT};")
-    endif()
-    if(NOT _fxtend_kit_status STREQUAL "")
-        string(APPEND _fxtend_sdk_problem " it has uncommitted changes;")
-    endif()
-    if(_fxtend_sdk_problem STREQUAL "")
-        set(FXTEND_KIT_SOURCE_KIND "sdk")
-        message(STATUS "CheebowAudioKit: the pinned SDK ${FXTEND_KIT_SDK_VERSION} (${FXTEND_KIT_SDK_COMMIT}, from CheebowAudioKit ${FXTEND_KIT_SOURCE_COMMIT}), verified")
-    elseif(FXTEND_DISTRIBUTION_BUILD)
-        message(FATAL_ERROR "The CheebowAudioKit SDK in ${_fxtend_kit_dir} is not the pinned one:${_fxtend_sdk_problem}")
-    else()
-        set(FXTEND_KIT_SOURCE_KIND "other-sdk")
-        message(WARNING "CheebowAudioKit: ${_fxtend_kit_dir} is not the pinned SDK:${_fxtend_sdk_problem} (development only)")
-    endif()
-elseif(FXTEND_DISTRIBUTION_BUILD)
-    message(FATAL_ERROR "A distribution build needs the CheebowAudioKit SDK, but ${_fxtend_kit_dir} is not an SDK (no SDK-MANIFEST.json)")
-else()
-    # 開発用のリポジトリー (手元の override): 固定した SDK の元と同じソースか
-    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_fxtend_kit_dir}" diff --quiet "${FXTEND_KIT_SOURCE_COMMIT}" --
-                            core testing/core cmake CMakeLists.txt sdk/template sdk/sdk.json
-                    RESULT_VARIABLE _fxtend_kit_differs ERROR_QUIET)
-    if(_fxtend_kit_differs EQUAL 0)
-        set(FXTEND_KIT_SOURCE_KIND "local-kit-matching")
-        message(STATUS "CheebowAudioKit: local development checkout ${_fxtend_kit_dir}; its core/, testing/core/, cmake/, sdk/template/, "
-                       "sdk/sdk.json and CMakeLists.txt are those of ${FXTEND_KIT_SOURCE_COMMIT}, the source of the pinned SDK ${FXTEND_KIT_SDK_VERSION}")
-    else()
-        set(FXTEND_KIT_SOURCE_KIND "local-kit-different")
-        message(WARNING "CheebowAudioKit: the local development checkout ${_fxtend_kit_dir} differs from ${FXTEND_KIT_SOURCE_COMMIT}, the "
-                        "source of the pinned SDK ${FXTEND_KIT_SDK_VERSION} (or does not have that commit). Fine while the Kit and FXtend "
-                        "are changed together; distribution builds use the pinned SDK only.")
-    endif()
-endif()
-# このビルドフォルダーが使う CheebowAudioKit (人とスクリプトが読む。バイナリーには入らない)
-file(WRITE "${CMAKE_BINARY_DIR}/fxtend-kit-source.txt"
-     "kind=${FXTEND_KIT_SOURCE_KIND}\npath=${_fxtend_kit_dir}\nhead=${_fxtend_kit_head}\n"
-     "pinnedSdkVersion=${FXTEND_KIT_SDK_VERSION}\npinnedSdkCommit=${FXTEND_KIT_SDK_COMMIT}\nsourceCommit=${FXTEND_KIT_SOURCE_COMMIT}\n"
-     "distribution=${FXTEND_DISTRIBUTION_BUILD}\n")
+add_subdirectory("${cheebowaudiokit_SOURCE_DIR}" "${cheebowaudiokit_BINARY_DIR}" EXCLUDE_FROM_ALL)
 
 
 # ---------------------------------------------------------------------------
@@ -248,6 +170,8 @@ juce_add_plugin(FXtend
     VST3_CATEGORIES Instrument Synth
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
     COPY_PLUGIN_AFTER_BUILD ${FXTEND_COPY_PLUGIN_AFTER_BUILD})
+# What JUCE will do agrees with FXTEND_COPY_PLUGIN_AFTER_BUILD (also for each format target)
+cheebow_product_verify_copy_targets(FXtend COPY_VARIABLE FXTEND_COPY_PLUGIN_AFTER_BUILD)
 
 target_sources(FXtend PRIVATE
     src/PluginProcessor.cpp
@@ -287,15 +211,10 @@ target_link_libraries(FXtend
 # Tests
 # ---------------------------------------------------------------------------
 if(FXTEND_BUILD_TESTS)
-    # Pinned to the full commit that the tag v3.16.1 points at (checked against the SHA-256 of its archive).
-    set(FXTEND_CATCH2_VERSION "3.16.1")
-    set(FXTEND_CATCH2_COMMIT "08092139210881f01a34e60c5f2fd6afa0ea4024")
-    set(FXTEND_CATCH2_ARCHIVE_SHA256 "c66daf9f31712f673ebdffb074c90b5d7e61ea50adc6a1d2db95e798af027940")
-    FetchContent_Declare(Catch2
-        URL "https://github.com/catchorg/Catch2/archive/${FXTEND_CATCH2_COMMIT}.tar.gz"
-        URL_HASH "SHA256=${FXTEND_CATCH2_ARCHIVE_SHA256}"
-        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-    FetchContent_MakeAvailable(Catch2)
+    # Pinned to the full commit that the tag v3.16.1 points at (the archive is checked against its SHA-256).
+    cheebow_product_fetch_dependency(NAME Catch2 REPOSITORY https://github.com/catchorg/Catch2 VERSION 3.16.1
+        COMMIT 08092139210881f01a34e60c5f2fd6afa0ea4024
+        SHA256 c66daf9f31712f673ebdffb074c90b5d7e61ea50adc6a1d2db95e798af027940)
 
     # The tests link the plugin's shared code, so they exercise exactly what
     # ships: the engine on its own and the AudioProcessor/editor on top of it.

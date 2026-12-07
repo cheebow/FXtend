@@ -1,10 +1,10 @@
 # Build and test (macOS). FXtend had no CI before (development/KIT.md).
-#   - Configure: auto-copy OFF, passed as separate arguments (FXTEND_COPY_PLUGIN_AFTER_BUILD defaults to ON). The
+#   - Configure: auto-copy OFF, passed as separate arguments (FXTEND_COPY_PLUGIN_AFTER_BUILD defaults to OFF too; ON stops the configuration on CI). The
 #     CheebowAudioKit SDK is fetched from its public repository at the commit pinned in CMakeLists.txt, and its
 #     SDK-MANIFEST.json and the SHA-256 of every file are checked (fxtend-kit-source.txt: kind=sdk)
 #   - Build: everything (AU / VST3 / Standalone, the tests)
 #   - Test: CTest (FXtendTests, and fxtend_no_test_hooks: the plug-in's binaries have no file-writing test hooks)
-#   - Configuration guards: scripts/test_cmake_guards.sh (what a distribution build accepts)
+#   - Configuration guards: scripts/test_cmake_guards.sh (wrong ways of passing the auto-copy option, what a distribution build accepts: the checks of the series)
 name: build
 
 # Runs for every push of a branch, and for pull requests from forks (a pull request from a branch of this repository is

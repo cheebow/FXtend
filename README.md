@@ -93,7 +93,7 @@ cmake --build build/out --parallel
 ctest --test-dir build/out --output-on-failure
 ```
 
-- `-DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF` は、ビルドしたプラグインを `~/Library/Audio/Plug-Ins` へ自動でコピーしないための指定です（付けないとコピーされます）。オプションは 1 つずつ別の引数で渡してください。
+- `-DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF` は、ビルドしたプラグインを `~/Library/Audio/Plug-Ins` へ自動でコピーしないための指定です（付けなくてもコピーしません。既定は OFF です。明示しておくと、前の構成が残ったビルドフォルダーでも OFF になります）。オプションは 1 つずつ別の引数で渡してください。
 - できるもの（`build/out/FXtend_artefacts/Release/` の下）: `VST3/FXtend.vst3`、`AU/FXtend.component`、`Standalone/FXtend.app`。DAW で使うときは、VST3 と AU を自分で `~/Library/Audio/Plug-Ins/VST3`・`~/Library/Audio/Plug-Ins/Components` へコピーします。
 
 **依存**（構成のときに自動で取得します。このリポジトリーには入っていません）
@@ -109,7 +109,7 @@ CheebowAudioKit-Shared は、CHEEBOW のプラグインシリーズの共有ラ�
 
 ## 開発用のビルド（Xcode）
 
-下の手順は、ビルドの後にプラグインを `~/Library/Audio/Plug-Ins` へコピーします。コピーしないビルドは、上の「ソースからビルドする」です。
+下の手順は、Xcode でビルドします。既定では、ビルドしたプラグインをどこへもコピーしません。
 
 Xcode と CMake 3.25 以降が必要です。JUCE 9、Rubber Band、Catch2、[CheebowAudioKit-Shared](https://github.com/cheebow/CheebowAudioKit-Shared)（CHEEBOW のプラグインシリーズの共有ライブラリー）は、最初の `cmake` のときに自動でダウンロードされます。CheebowAudioKit-Shared は `CMakeLists.txt` で固定したコミットを取得し、中身を確かめます。
 
@@ -119,7 +119,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-ビルドが終わると、プラグインは `~/Library/Audio/Plug-Ins` の `VST3` と `Components` にコピーされます。コピーしたくないときは `-DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF` を付けてください。スタンドアロンアプリは `build/FXtend_artefacts/Release/Standalone/` にできます。
+プラグインは `build/FXtend_artefacts/Release/` の `VST3`・`AU` にできます。ビルドの後に `~/Library/Audio/Plug-Ins` の `VST3` と `Components` へコピーしたいときだけ、最初の `cmake` に `-DFXTEND_COPY_PLUGIN_AFTER_BUILD=ON` を付けてください（インストーラーで入れた FXtend とは別の場所に、同じ名前・同じ識別子のプラグインが入ります）。スタンドアロンアプリは `build/FXtend_artefacts/Release/Standalone/` にできます。
 
 ## インストーラを作る
 
