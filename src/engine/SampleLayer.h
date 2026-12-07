@@ -18,10 +18,31 @@ namespace fxtend
     placed so that its last frame falls on the layer's end: it stays silent
     until then, or starts part-way into the sample if the sample is longer
     than the layer. Like Stretch and Resample it is held to the host timeline,
-    so a tempo change during the layer nudges its speed and the end still lands. */
+    so a tempo change during the layer nudges its speed and the end still lands.
+
+    With an Anchor inside the trim, the anchor frame takes the place of the last
+    frame: it lands on the layer's end, and what follows it plays on at the
+    sample's own speed (times Pitch) until the end of the region, past the
+    layer's end and past the Body End (see continuesAfterBody()). */
 class SampleLayer
 {
 public:
+    /** One-shot, Align End: how far into the region (in frames, counted in the
+        order they are played) the frame that lands on the layer's end is.
+        The anchor (0..1 of the whole file, like the trim) counts only when it
+        lies strictly inside the region; otherwise this is regionLength - the
+        end of the region, as without an anchor. Never more than regionLength. */
+    static double getAnchorOffset (double anchor, double fileFrames, double regionStart, double regionLength, bool reversed) noexcept;
+
+    /** The part of the raw file a layer reads (Trim, kept to a playable length), in frames. */
+    struct Region { double start = 0.0, length = 0.0; };
+    static Region getRegion (const SampleLayerParams& params, double fileFrames) noexcept;
+
+    /** One-shot, Align End, at the sample's own speed: the frames of the region
+        played before the layer's end (head cut included) and after it. */
+    struct EndAlignedSplit { double beforeEnd = 0.0, afterEnd = 0.0; };
+    static EndAlignedSplit splitAtAnchor (const SampleLayerParams& params, double fileFrames) noexcept;
+
     static constexpr int maxChunk = 16;
 
     void prepare (double sampleRate) noexcept;
@@ -38,6 +59,20 @@ public:
 
     /** Adds numSamples (<= maxChunk) to left/right. */
     void render (float* left, float* right, int numSamples) noexcept;
+
+    /** True for an anchored one-shot that is sounding (or still waiting to)
+        and has audio after its anchor: it is not to be cut at the Body End. */
+    bool continuesAfterBody() const noexcept    { return stage == Stage::playing && playsOnAfterEnd; }
+
+    /** Whether there is anything left to render (playing or fading out). */
+    bool isSounding() const noexcept            { return stage == Stage::playing || stage == Stage::ending; }
+
+    /** Output samples until this layer has nothing more to play, at its current
+        speed (for a voice deciding when its last part ends). */
+    double getRemainingSamples() const noexcept;
+
+    /** Ends the layer at once, without a fade (the voice has faded it already). */
+    void stop() noexcept                        { stage = Stage::done; buffer = nullptr; }
 
 private:
     enum class Stage { waiting, playing, ending, done };
@@ -58,6 +93,8 @@ private:
     bool reversed = false;
     bool phaseLocked = true;
     bool endAligned = false;            // One-shot that finishes at the layer's end
+    double anchorOffset = 0.0;          // End-aligned: the frame (from regionStart, in playing order) on the layer's end
+    bool playsOnAfterEnd = false;       // End-aligned with audio after the anchor
     bool looping = false;
     double loopCrossfade = 0.0;         // frames
     bool firstLoopCycle = true;
@@ -65,6 +102,8 @@ private:
     double position = 0.0;              // frames from regionStart
     double increment = 1.0;             // frames per output sample
     bool needsReposition = true;
+    bool pastLayerEnd = false;          // the last control point was at or after the layer's end
+    double ownSpeed = 1.0;              // End-aligned: the sample's own speed (times Pitch), frames per output sample
 
     float width = 1.0f;
     float gainLeft = 0.0f, gainRight = 0.0f;

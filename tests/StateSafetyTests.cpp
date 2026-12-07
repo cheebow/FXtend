@@ -326,6 +326,42 @@ TEST_CASE ("What is not damage is still accepted, as before", "[statesafety]")
         REQUIRE_FALSE (processor.getCurrentPatch().samples[2].isEndAligned());
     }
 
+    SECTION ("A sample slot's Anchor, added in 0.1.5, is not in older projects: it gets its default")
+    {
+        const auto* anchorField = &getSampleLayerFields()[0];
+
+        for (const auto& field : getSampleLayerFields())
+            if (juce::String (field.id) == "anchor")
+                anchorField = &field;
+
+        // A project from a build with Align but without Anchor, and one from
+        // before both: neither is refused, and every Anchor is at the end.
+        for (const bool withoutAlign : { false, true })
+        {
+            INFO ("without Align too: " << (int) withoutAlign);
+            auto xml = stateXml (source);
+
+            for (int slot = 0; slot < numSampleLayers; ++slot)
+            {
+                xml->removeChildElement (parameterElement (*xml, ParamIDs::sampleLayer (slot, *anchorField)), true);
+
+                if (withoutAlign)
+                    for (const auto& field : getSampleLayerFields())
+                        if (juce::String (field.id) == "align")
+                            xml->removeChildElement (parameterElement (*xml, ParamIDs::sampleLayer (slot, field)), true);
+            }
+
+            setParameter (processor, ParamIDs::sampleLayer (1, *anchorField), 0.25f);
+            restore (processor, *xml);
+
+            REQUIRE (processor.takeStateRejection().isEmpty());
+            REQUIRE (processor.getCurrentPresetName() == "Riser 02 Tonal");
+
+            for (const auto& params : processor.getCurrentPatch().samples)
+                REQUIRE (params.anchor == 1.0f);
+        }
+    }
+
     SECTION ("A parameter saved without a value means its default (0.1.3 saves the one it added like this)")
     {
         auto xml = stateXml (source);
@@ -415,11 +451,11 @@ namespace
     constexpr bool allowKnownX86Rounding = false;
    #endif
 
-    /** A line of describeSound() for a sample slot's Align, which 0.1.0 did not have. */
+    /** A line of describeSound() for a sample slot's Align or Anchor, which 0.1.0 did not have. */
     bool isAlignLine (const juce::String& line)
     {
         for (const auto& field : getSampleLayerFields())
-            if (juce::String (field.id) == "align")
+            if (juce::String (field.id) == "align" || juce::String (field.id) == "anchor")
                 for (int slot = 0; slot < numSampleLayers; ++slot)
                     if (line.startsWith (ParamIDs::sampleLayer (slot, field) + " "))
                         return true;
@@ -591,7 +627,10 @@ TEST_CASE ("States saved by FXtend 0.1.0 restore to exactly what 0.1.0 made of t
                 actual.remove (line);
 
         for (const auto& params : processor.getCurrentPatch().samples)
+        {
             REQUIRE_FALSE (params.isEndAligned());          // added later: Start, as 0.1.0 played them
+            REQUIRE (params.anchor == 1.0f);                // added later: the end of the file, no anchor
+        }
 
         // Every line, also after a difference, so that a failure lists them all.
         const auto differences = soundDifferences (actual, expected, allowKnownX86Rounding);
@@ -1326,12 +1365,17 @@ TEST_CASE ("Parameters added after a release come after all the parameters that 
 
     REQUIRE (released.size() == 264 - 1);       // all but Notes While Stopped (0.1.3)
 
-    // ...then Notes While Stopped (0.1.3), then the four Align (version hint 2).
+    // ...then Notes While Stopped (0.1.3), then the four Align and the four
+    // Anchor (0.1.5, both version hint 2: 0.1.4, the last release before
+    // them, had neither).
     juce::StringArray expected (released);
     expected.add (ParamIDs::stoppedNotes);
 
     for (int slot = 0; slot < numSampleLayers; ++slot)
         expected.add ("p" + juce::String (slot + 1) + "_align");
+
+    for (int slot = 0; slot < numSampleLayers; ++slot)
+        expected.add ("p" + juce::String (slot + 1) + "_anchor");
 
     juce::StringArray actual;
 
@@ -1342,7 +1386,8 @@ TEST_CASE ("Parameters added after a release come after all the parameters that 
         actual.add (withId->paramID);
 
         INFO (withId->paramID);
-        REQUIRE (parameter->getVersionHint() == (withId->paramID.endsWith ("_align") ? 2 : 1));
+        const bool addedIn015 = withId->paramID.endsWith ("_align") || withId->paramID.endsWith ("_anchor");
+        REQUIRE (parameter->getVersionHint() == (addedIn015 ? 2 : 1));
     }
 
     REQUIRE (actual == expected);

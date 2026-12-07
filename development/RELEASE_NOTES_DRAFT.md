@@ -21,6 +21,18 @@ End のときの注意:
 - Stretch・Resample・Loop では効きません（表示が薄くなります）。
 - 以前の版の FXtend でこの設定を使ったプロジェクトを開くと、Align は無視され、Start で鳴ります（エラーにはなりません）。以前の版で保存し直しても Align の設定は消えずに残るので、新しい版で開けば End に戻ります。プリセットも、以前の版では Start で鳴ります。
 
+### One-shot に Anchor と「Peak」ボタンを追加
+
+Align を End にした One-shot で、サンプルの中の 1 点（ピーク）を、レイヤーの終わり（ふつうは次の小節の頭）に合わせられます。その後の部分（シンバルの減衰など）は、小節の頭の後も鳴り続けます。
+
+- **Peak** ボタン（サンプル欄の Clear の右）: 使っている範囲（Trim）の中で一番大きいところを探して Anchor にし、そのスロットを One-shot・Align End にします。
+- **マーカー**: サンプル欄の右端の波形の縦線をドラッグして動かせます。Shift を押しながらドラッグすると細かく動きます。ダブルクリックで、ファイルの終わり（Anchor なし）に戻ります。Advanced > Sample の ALIGN の行に数値の欄もあります。
+- Anchor より前は、Align End と同じく、テンポに合わせて小節の頭に来ます。Anchor より後は、サンプルの速さ（Pitch を含む）のまま、最後まで鳴ります。
+- Reverse のときも、マーカーは波形で見たままの位置です（そのフレームが小節の頭に来ます）。
+- TAIL が Strict でも、Anchor の後の部分は最後まで鳴ります。次のノート（Retrigger が Restart のとき）、停止中に鍵盤を離したとき（Gate）、再生位置の移動で止まります。Overlap では鳴り続けます。Export WAV では TAIL の部分に入ります。
+- Anchor を動かさなければ（初期値）、これまでの Align End と同じ音です。
+- 以前の版の FXtend では、Anchor は無視され、Anchor なしの Align End で鳴ります（エラーにはなりません）。
+
 ## English
 
 ### Align (Start / End) for One-shot
@@ -39,3 +51,15 @@ With End:
 - Fade Out (10 ms by default) softens the very end a little. Set it to 0 for a hard stop on the peak.
 - It has no effect in Stretch, Resample and Loop (it is dimmed).
 - Earlier versions of FXtend ignore Align in projects and presets that use it, and play them as Start (without an error). A project saved again by an earlier version keeps the Align setting, so it plays as End again in this version. Presets also play as Start in earlier versions.
+
+### Anchor and the Peak button for One-shot
+
+With a One-shot set to Align End, you can put one point of the sample (its peak) on the end of the layer, normally the next bar line. What follows it (a cymbal's decay, say) plays on after the bar line.
+
+- **Peak** (next to Clear in the sample panel): finds the loudest point in the part of the sample in use (Trim), sets the Anchor there, and switches the slot to One-shot with Align End.
+- **The marker**: drag the line on the waveform at the right of the sample panel. Hold Shift for fine moves; double-click to go back to the end of the file (no anchor). There is also a number field in the ALIGN row of Advanced > Sample.
+- Up to the Anchor, the sample follows the tempo onto the bar line, as with Align End. After the Anchor, it plays to its end at its own speed (with Pitch).
+- With Reverse, the marker stays where you see it on the waveform; that frame lands on the bar line.
+- The part after the Anchor plays to its end even with TAIL set to Strict. It stops on the next note (Retrigger: Restart), when a key is let go while stopped (Gate), and when the playhead jumps. With Overlap it plays on. Export WAV puts it in the tail.
+- Left at its default, the Anchor changes nothing: Align End sounds as before.
+- Earlier versions of FXtend ignore the Anchor and play Align End without one (without an error).

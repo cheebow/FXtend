@@ -130,7 +130,8 @@ Software Instrument トラックに読み込み（AU Instruments > CHEEBOW > FXt
 6. プロジェクトを保存 → 元の WAV を別フォルダへ移動 → DAW を再起動して開く → 同じ音が鳴る。
 7. `~/Library/Application Support/FXtend/Samples` の該当ファイルも消した状態で開く → スロットに `Missing:` と表示され、シンセレイヤーは鳴る。`Load...` で同じファイルを指定すると復帰する。
 8. One-shot の `Align: End`（Advanced > Sample の ALIGN の行）を Cubase で（リリース前の確認。終点の位置、テンポの変化、Align の薄い表示、`head cut` の表示は自動の検証で確かめた。`development/ONESHOT_END_ALIGN_REPORT.md` §8）: 実際のリバースシンバルを 1 小節の Body で鳴らし、ピークが次の小節の頭に聞こえること（Fade Out 10 ms と 0 ms の聞こえ方）。Cubase のプロジェクトに保存して開き直し、Align が残ること。書き出し（オフライン）でも同じ位置で終わること。
-9. `File > Export Preset Package...` → 別の Mac（または Samples フォルダを空にした状態）で `Import Preset Package...` → サンプル込みで復元される。
+9. One-shot の Anchor と `Peak`（リリース前の確認。ピークの位置、後ろの部分の長さ、Reverse・Pitch・テンポの変化、Strict / Natural、Restart / Overlap / Gate / ジャンプ、書き出し、状態の復元、ドラッグとダブルクリックの値、UI の収まりは自動の検証で確かめた。`development/SPEC_ONESHOT_ANCHOR.md` §7）: Cubase で実際のリバースシンバル（REV_CYM.wav など）を読み込み、`Peak` を押して、ピークが次の小節の頭に聞こえ、減衰がその後も続くこと。マーカーのドラッグの操作感（Shift の微調整、ダブルクリック）。Strict と Natural、Restart と Overlap の聞こえ方。オフラインの書き出しで減衰が切れないこと。
+10. `File > Export Preset Package...` → 別の Mac（または Samples フォルダを空にした状態）で `Import Preset Package...` → サンプル込みで復元される。
 
 ### E. 書き出し
 

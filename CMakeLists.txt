@@ -152,6 +152,7 @@ set(FXTEND_ENGINE_SOURCES
     src/engine/WavExport.cpp
     src/dsp/TimeStretchProcessor.cpp
     src/sample/SampleManager.cpp
+    src/sample/SamplePeak.cpp
     src/preset/PresetSerializer.cpp
     src/preset/FactoryPresets.cpp
     src/preset/PresetManager.cpp
@@ -232,6 +233,8 @@ if(FXTEND_BUILD_TESTS)
         tests/PresetTests.cpp
         tests/TailTests.cpp
         tests/SampleTests.cpp
+        tests/AnchorTests.cpp
+        tests/SamplePeakTests.cpp
         tests/SampleFileTests.cpp
         tests/ExportTests.cpp
         tests/AudioRegressionTests.cpp

@@ -29,6 +29,48 @@ namespace
     }
 }
 
+double SampleLayer::getAnchorOffset (double anchor, double fileFrames, double regionStart, double regionLength, bool reversed) noexcept
+{
+    // How far the anchor is into the region, worked out the way the region's
+    // length is (trim end - region start), so that an anchor on the trim's
+    // end gives exactly the length.
+    const double inside = anchor * fileFrames - regionStart;
+
+    // Strictly inside, so that the default (1, the file's end) and an anchor
+    // on either end of the trim mean "the end of the region", reversed or not.
+    // (Written so that a NaN is outside too.)
+    if (! (inside > 0.0 && inside < regionLength))
+        return regionLength;
+
+    // The frame read at offset o is regionStart + o forwards and
+    // regionStart + regionLength - 1 - o reversed (see readFrame).
+    return std::clamp (reversed ? regionLength - 1.0 - inside : inside, 0.0, regionLength);
+}
+
+SampleLayer::Region SampleLayer::getRegion (const SampleLayerParams& params, double frames) noexcept
+{
+    const double trimStart = std::clamp ((double) params.trimStart, 0.0, 1.0) * frames;
+    const double trimEnd = std::clamp ((double) params.trimEnd, 0.0, 1.0) * frames;
+
+    Region region;
+    region.start = std::min (trimStart, frames - (double) minimumFrames);
+    region.length = std::clamp (trimEnd - region.start, (double) minimumFrames, frames - region.start);
+    return region;
+}
+
+SampleLayer::EndAlignedSplit SampleLayer::splitAtAnchor (const SampleLayerParams& params, double frames) noexcept
+{
+    EndAlignedSplit split;
+
+    if (frames <= minimumFrames)
+        return split;
+
+    const auto region = getRegion (params, frames);
+    split.beforeEnd = getAnchorOffset (params.anchor, frames, region.start, region.length, params.isReversed());
+    split.afterEnd = region.length - split.beforeEnd;
+    return split;
+}
+
 void SampleLayer::prepare (double newSampleRate) noexcept
 {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
@@ -45,6 +87,8 @@ void SampleLayer::start() noexcept
     buffer = nullptr;
     rawInUse = stretchedInUse = nullptr;
     needsReposition = true;
+    playsOnAfterEnd = false;
+    pastLayerEnd = false;
     gainLeft = gainRight = gainLeftStep = gainRightStep = 0.0f;
 }
 
@@ -79,7 +123,7 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
         needsReposition = true;
         justStarted = true;
     }
-    else if (stage == Stage::playing && (progress >= 1.0 || ! params.isEnabled()))
+    else if (stage == Stage::playing && ((progress >= 1.0 && ! playsOnAfterEnd) || ! params.isEnabled()))
     {
         stage = Stage::ending;
         endingSamples = 0;
@@ -101,6 +145,7 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
         if (stage == Stage::ending)
             stage = Stage::done;
 
+        pastLayerEnd = progress >= 1.0;     // an anchored one keeps its own time from then on (render)
         buffer = nullptr;
         return;
     }
@@ -130,16 +175,21 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
     }
     else
     {
-        const double trimStart = std::clamp ((double) params.trimStart, 0.0, 1.0) * frames;
-        const double trimEnd = std::clamp ((double) params.trimEnd, 0.0, 1.0) * frames;
-        regionStart = std::min (trimStart, frames - (double) minimumFrames);
-        regionLength = std::clamp (trimEnd - regionStart, (double) minimumFrames, frames - regionStart);
+        const auto region = getRegion (params, frames);
+        regionStart = region.start;
+        regionLength = region.length;
         reversed = params.isReversed();
     }
 
     phaseLocked = mode == SampleMode::stretch || mode == SampleMode::resample;
     endAligned = mode == SampleMode::oneShot && params.isEndAligned();
     looping = mode == SampleMode::loop;
+    pastLayerEnd = progress >= 1.0;
+
+    // Only an End-aligned one-shot has an anchor; for the rest it is the end of the region.
+    anchorOffset = endAligned && ! useStretched ? getAnchorOffset (params.anchor, frames, regionStart, regionLength, reversed)
+                                                : regionLength;
+    playsOnAfterEnd = anchorOffset < regionLength;
 
     const double x = std::clamp (progress, 0.0, 1.0);
     const double layerSamples = std::max (1.0, bodySamples * (layerEnd - layerStart));
@@ -155,13 +205,23 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
 
         increment = std::max (0.0, nominal + (target - position) / resyncSamples);
     }
+    else if (endAligned && pastLayerEnd && playsOnAfterEnd)
+    {
+        // After the layer's end: what follows the anchor, at the sample's own
+        // speed, to the end of the region. The tempo no longer matters, and a
+        // reposition (audio swapped) keeps the place it has kept time with.
+        increment = ownSpeed = data.sampleRate / sampleRate * std::pow (2.0, (double) params.pitch / 12.0);
+        remainingSamples = std::max (0.0, regionLength - position) / std::max (1.0e-9, increment);
+    }
     else if (endAligned)
     {
-        // The sample's own speed, placed so that its last frame is read just
-        // as the layer ends. A negative position is time still to wait; a
-        // positive one at the layer's start means the head is cut off.
+        // The sample's own speed, placed so that its anchor frame (without an
+        // anchor, the end of the region) is read just as the layer ends. A
+        // negative position is time still to wait; a positive one at the
+        // layer's start means the head is cut off.
         const double nominal = data.sampleRate / sampleRate * std::pow (2.0, (double) params.pitch / 12.0);
-        const double target = regionLength - remainingSamples * nominal;
+        ownSpeed = nominal;
+        const double target = anchorOffset - remainingSamples * nominal;
 
         if (needsReposition || position < 0.0)
         {
@@ -169,17 +229,35 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
             position = target;
             increment = nominal;
         }
+        else if (playsOnAfterEnd && (position >= anchorOffset || remainingSamples < 1.0))
+        {
+            // The anchor was moved behind what has already been played, or
+            // the layer ends within the next sample: carry on at the sample's
+            // own speed. (Spreading the last fraction of a frame over a whole
+            // sample would hold the anchor frame until the next control point.)
+            increment = nominal;
+        }
         else
         {
-            // Sounding: read what is left of the sample in the time that is left.
-            // At a steady tempo that is exactly the sample's own speed; after a
-            // tempo change the difference is spread over the rest of the layer,
-            // so the speed shifts smoothly and the end still lands. (A seek or
-            // a loop in the host ends the voice, so nothing larger ever needs a jump.)
-            increment = std::max (0.0, regionLength - position) / std::max (1.0, remainingSamples);
+            // Sounding: read what is left up to the anchor in the time that is
+            // left. At a steady tempo that is exactly the sample's own speed;
+            // after a tempo change the difference is spread over the rest of
+            // the layer, so the speed shifts smoothly and the anchor still
+            // lands. (A seek or a loop in the host ends the voice, so nothing
+            // larger ever needs a jump.)
+            increment = std::max (0.0, anchorOffset - position) / std::max (1.0, remainingSamples);
         }
 
-        remainingSamples = std::min (remainingSamples, std::max (0.0, regionLength - position) / std::max (1.0e-9, increment));
+        if (playsOnAfterEnd)
+        {
+            // Fade Out counts from the true end of the region, after the anchor.
+            remainingSamples = position < anchorOffset ? remainingSamples + (regionLength - anchorOffset) / std::max (1.0e-9, nominal)
+                                                       : std::max (0.0, regionLength - position) / std::max (1.0e-9, nominal);
+        }
+        else
+        {
+            remainingSamples = std::min (remainingSamples, std::max (0.0, regionLength - position) / std::max (1.0e-9, increment));
+        }
     }
     else
     {
@@ -235,6 +313,17 @@ void SampleLayer::control (const SampleLayerParams& params, const SampleSource& 
     }
 }
 
+double SampleLayer::getRemainingSamples() const noexcept
+{
+    if (stage == Stage::ending)
+        return std::max (0.0, 1.0 / std::max (1.0e-9, (double) endingStep) - endingSamples);
+
+    if (stage != Stage::playing)
+        return 0.0;
+
+    return std::max (0.0, regionLength - position) / std::max (1.0e-9, increment);
+}
+
 void SampleLayer::readFrame (double offset, float& left, float& right) const noexcept
 {
     const double clamped = std::clamp (offset, 0.0, regionLength - 1.0);
@@ -261,6 +350,17 @@ void SampleLayer::render (float* left, float* right, int numSamples) noexcept
     {
         if (stage == Stage::playing || stage == Stage::ending)
             samplesPlayed += numSamples;        // keep time while the audio is unavailable
+
+        // Past the layer's end an anchored one-shot is not held to the
+        // timeline any more, so it keeps its own time - and still ends, even
+        // if its audio never comes back.
+        if (stage == Stage::playing && playsOnAfterEnd && pastLayerEnd)
+        {
+            position += ownSpeed * numSamples;
+
+            if (position >= regionLength)
+                stage = Stage::done;
+        }
 
         return;
     }

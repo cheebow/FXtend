@@ -151,8 +151,9 @@ using namespace fxtest;
 namespace
 {
     /** A demanding patch: every synth layer, four sample layers, delay and reverb.
-        endAligned: the one-shot layer (slot 4) finishes at the layer's end (Align End). */
-    Patch heavyPatch (bool endAligned = false)
+        endAligned: the one-shot layer (slot 4) finishes at the layer's end (Align End);
+        anchor: its Anchor (inside the file, the rest plays on after the Body End). */
+    Patch heavyPatch (bool endAligned = false, float anchor = 1.0f)
     {
         Patch patch = makeTemplate (FxType::impact);
         patch.tailMode = TailMode::natural;
@@ -171,6 +172,7 @@ namespace
         }
 
         patch.samples[3].align = endAligned ? 1.0f : 0.0f;
+        patch.samples[3].anchor = anchor;
         return patch;
     }
 }
@@ -358,7 +360,8 @@ TEST_CASE ("The engine never allocates memory while processing", "[realtime]")
         if (block % 200 == 150)
         {
             Patch next = presets[(size_t) (block / 200) % presets.size()].patch;
-            next.samples = heavyPatch ((block / 200) % 2 == 1).samples;     // Align Start and End in turn
+            const int align = (block / 200) % 3;          // Align Start, End, End with an Anchor in turn
+            next.samples = heavyPatch (align > 0, align == 2 ? 0.5f : 1.0f).samples;
             engine.setPatch (next);
         }
 
@@ -441,7 +444,7 @@ TEST_CASE ("The engine never allocates or frees memory in blocks longer than ann
     settings.lengthValue = 1.0;
     settings.retrigger = RetriggerMode::overlap;
     engine.setSettings (settings);
-    engine.setPatch (heavyPatch (true));      // with an End-aligned one-shot
+    engine.setPatch (heavyPatch (true, 0.5f));    // with an End-aligned one-shot that plays on after the Body End
     engine.prepare (48000.0, 64);
 
     // Everything the test itself needs is made before the watch starts.

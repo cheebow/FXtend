@@ -387,3 +387,203 @@ TEST_CASE ("Auditioning plays a preset from the start without loading it", "[plu
     REQUIRE (runBlocks (20) == 0.0f);
     REQUIRE (processor.getCurrentPresetName() == "Riser 02 Tonal");
 }
+
+namespace
+{
+    /** The first component at any depth that passes the test, or nullptr. */
+    juce::Component* findComponent (juce::Component& parent, const std::function<bool (juce::Component&)>& test)
+    {
+        for (auto* child : parent.getChildren())
+        {
+            if (test (*child))
+                return child;
+
+            if (auto* found = findComponent (*child, test))
+                return found;
+        }
+
+        return nullptr;
+    }
+
+    juce::TextButton* findButton (juce::Component& parent, const juce::String& text)
+    {
+        return dynamic_cast<juce::TextButton*> (findComponent (parent, [&text] (juce::Component& c)
+        {
+            auto* button = dynamic_cast<juce::TextButton*> (&c);
+            return button != nullptr && button->getButtonText() == text;
+        }));
+    }
+
+    /** The sample thumbnail (the one component whose tooltip is about the Anchor). */
+    juce::Component* findThumbnail (juce::Component& parent)
+    {
+        return findComponent (parent, [] (juce::Component& c)
+        {
+            auto* tooltip = dynamic_cast<juce::SettableTooltipClient*> (&c);
+            return tooltip != nullptr && tooltip->getTooltip().startsWith ("Anchor");
+        });
+    }
+
+    juce::MouseEvent mouseAt (juce::Component& component, float x, juce::ModifierKeys mods, float downX, int clicks = 1)
+    {
+        auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        return juce::MouseEvent (source, { x, 5.0f }, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &component, &component, now,
+                                 { downX, 5.0f }, now, clicks, std::abs (x - downX) > 0.0f);
+    }
+
+    /** Remembers the gestures a host is told about. */
+    struct GestureCounter final : public juce::AudioProcessorParameter::Listener
+    {
+        void parameterValueChanged (int, float) override {}
+        void parameterGestureChanged (int, bool starting) override { (starting ? begun : ended)++; }
+        int begun = 0, ended = 0;
+    };
+}
+
+TEST_CASE ("Anchor in the editor: Peak sets it and switches to One-shot, Align End; the thumbnail drags it", "[plugin][anchor][ui]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    processor.prepareToPlay (48000.0, 512);
+
+    writeSwellFile (storage.root.getChildFile ("Reverse Cymbal.wav"), 2.0, 1.2);
+    REQUIRE (processor.loadSample (0, storage.root.getChildFile ("Reverse Cymbal.wav")).wasOk());
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+    REQUIRE (editor != nullptr);
+
+    auto* peak = findButton (*editor, "Peak");
+    auto* thumbnail = findThumbnail (*editor);
+    REQUIRE (peak != nullptr);
+    REQUIRE (thumbnail != nullptr);
+    REQUIRE (thumbnail->getWidth() > 50);
+
+    const auto before = processor.getCurrentPatch().samples[0];
+    REQUIRE (before.getMode() != SampleMode::oneShot);
+    REQUIRE (before.anchor == 1.0f);
+
+    auto* anchorParameter = processor.getParameters().getParameter ("p1_anchor");
+    REQUIRE (anchorParameter != nullptr);
+    GestureCounter gestures;
+    anchorParameter->addListener (&gestures);
+
+    SECTION ("Peak")
+    {
+        peak->triggerClick();           // posted: runs on the message loop
+
+        const auto until = juce::Time::getMillisecondCounter() + 400;
+
+        while (juce::Time::getMillisecondCounter() < until)
+            CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.02, true);
+
+        const auto after = processor.getCurrentPatch().samples[0];
+        REQUIRE (after.getMode() == SampleMode::oneShot);
+        REQUIRE (after.isEndAligned());
+        REQUIRE (after.anchor == Catch::Approx (0.6).margin (0.002));           // 1.2 s of 2 s, within a cycle of the tone
+        REQUIRE (gestures.begun == 1);
+        REQUIRE (gestures.ended == 1);
+
+        // The other slots are left alone.
+        REQUIRE (processor.getCurrentPatch().samples[1].anchor == 1.0f);
+    }
+
+    SECTION ("Drag, Shift-drag, double-click")
+    {
+        const auto width = (float) thumbnail->getWidth();
+
+        thumbnail->mouseDown (mouseAt (*thumbnail, 0.25f * width, {}, 0.25f * width));
+        thumbnail->mouseDrag (mouseAt (*thumbnail, 0.5f * width, {}, 0.25f * width));
+        thumbnail->mouseUp (mouseAt (*thumbnail, 0.5f * width, {}, 0.25f * width));
+        REQUIRE (processor.getCurrentPatch().samples[0].anchor == Catch::Approx (0.5f).margin (0.01f));
+        REQUIRE (gestures.begun == 1);
+        REQUIRE (gestures.ended == 1);
+
+        // Only the anchor: the mode is not touched.
+        REQUIRE (processor.getCurrentPatch().samples[0].getMode() == before.getMode());
+
+        // Shift: a tenth of the movement, from where the anchor was.
+        const juce::ModifierKeys shift (juce::ModifierKeys::shiftModifier);
+        thumbnail->mouseDown (mouseAt (*thumbnail, 0.1f * width, shift, 0.1f * width));
+        thumbnail->mouseDrag (mouseAt (*thumbnail, 0.3f * width, shift, 0.1f * width));
+        thumbnail->mouseUp (mouseAt (*thumbnail, 0.3f * width, shift, 0.1f * width));
+        REQUIRE (processor.getCurrentPatch().samples[0].anchor == Catch::Approx (0.52f).margin (0.005f));
+
+        // Never outside 0..1.
+        thumbnail->mouseDown (mouseAt (*thumbnail, 0.5f * width, {}, 0.5f * width));
+        thumbnail->mouseDrag (mouseAt (*thumbnail, 3.0f * width, {}, 0.5f * width));
+        thumbnail->mouseUp (mouseAt (*thumbnail, 3.0f * width, {}, 0.5f * width));
+        REQUIRE (processor.getCurrentPatch().samples[0].anchor == 1.0f);
+
+        thumbnail->mouseDown (mouseAt (*thumbnail, 0.3f * width, {}, 0.3f * width));
+        thumbnail->mouseUp (mouseAt (*thumbnail, 0.3f * width, {}, 0.3f * width));
+        thumbnail->mouseDoubleClick (mouseAt (*thumbnail, 0.3f * width, {}, 0.3f * width, 2));
+        REQUIRE (processor.getCurrentPatch().samples[0].anchor == 1.0f);         // back to the end: no anchor
+        REQUIRE (gestures.begun == gestures.ended);
+    }
+
+    anchorParameter->removeListener (&gestures);
+}
+
+// Pictures of the Anchor (see "Render the editor to PNG files"):
+//   FXTEND_RENDER_DIR=/some/folder FXtendTests "Render the Anchor to PNG files"
+TEST_CASE ("Render the Anchor to PNG files", "[.snapshot]")
+{
+    const auto output = DevelopmentOutput::fromEnvironment();
+
+    {
+        const auto check = output.checkNames ({ "editor-anchor.png", "editor-anchor-advanced.png", "editor-anchor-stretch.png" });
+        INFO (check.getErrorMessage());
+        REQUIRE (check.wasOk());
+    }
+
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    processor.prepareToPlay (48000.0, 512);
+
+    // 3 s with its peak at 2.4 s: longer than the 1.875 s body before the peak, so a head is cut too.
+    writeSwellFile (storage.root.getChildFile ("REV_CYM long name for the slot.wav"), 3.0, 2.4);
+    REQUIRE (processor.loadSample (0, storage.root.getChildFile ("REV_CYM long name for the slot.wav")).wasOk());
+    setParameter (processor, ParamIDs::lengthValue, 1.0f);
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+    REQUIRE (editor != nullptr);
+
+    const auto pump = [] (int milliseconds)
+    {
+        const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) milliseconds;
+
+        while (juce::Time::getMillisecondCounter() < end)
+            CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.02, true);
+    };
+
+    const auto save = [&output] (const juce::Image& image, const char* name)
+    {
+        REQUIRE (image.isValid());
+        const auto written = output.writePng (name, image);
+        INFO (written.getErrorMessage());
+        REQUIRE (written.wasOk());
+    };
+
+    pump (800);
+    save (editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f), "editor-anchor-stretch.png");     // before: dimmed marker
+
+    auto* peak = findButton (*editor, "Peak");
+    REQUIRE (peak != nullptr);
+    peak->triggerClick();
+    pump (1200);
+    save (editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f), "editor-anchor.png");
+
+    if (auto* advanced = findButton (*editor, "Advanced"))
+        advanced->triggerClick();
+
+    pump (300);
+
+    if (auto* sampleTab = findButton (*editor, "Sample 1"))
+        sampleTab->triggerClick();
+
+    pump (800);
+    save (editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f), "editor-anchor-advanced.png");
+}

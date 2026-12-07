@@ -148,6 +148,8 @@ struct SampleLayerParams
     float ampTension = 0.0f;
 
     float align = 0.0f;             // One-shot only: 0 = Start (from the layer's start), 1 = End (finishes at its end)
+    float anchor = 1.0f;            // One-shot, Align End: the point of the file (0..1) placed on the layer's end;
+                                    // inside the trim it is, what follows it plays on after the end. Else the trim's end.
 
     bool isEnabled() const noexcept             { return enabled >= 0.5f; }
     bool isReversed() const noexcept            { return reverse >= 0.5f; }

@@ -159,6 +159,34 @@ inline juce::String describeSound (FXtendAudioProcessor& processor)
     return text;
 }
 
+/** Writes a reverse-cymbal-like WAV: a tone swelling up to a peak at `peakSeconds`, then decaying. */
+inline void writeSwellFile (const juce::File& file, double seconds, double peakSeconds, double sampleRate = 48000.0)
+{
+    file.deleteFile();
+    file.getParentDirectory().createDirectory();
+
+    const int frames = (int) (seconds * sampleRate);
+    const int peak = (int) (peakSeconds * sampleRate);
+    juce::AudioBuffer<float> buffer (2, frames);
+
+    for (int n = 0; n < frames; ++n)
+    {
+        const double level = n <= peak ? std::pow ((double) n / peak, 3.0) : std::exp (-(double) (n - peak) / (0.15 * sampleRate));
+        const auto value = (float) (0.8 * level * std::sin (6.283185307179586 * 330.0 * n / sampleRate));
+        buffer.setSample (0, n, value);
+        buffer.setSample (1, n, value);
+    }
+
+    std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+    REQUIRE (stream != nullptr);
+
+    auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (sampleRate)
+                                                                                                .withNumChannels (2)
+                                                                                                .withBitsPerSample (24));
+    REQUIRE (writer != nullptr);
+    REQUIRE (writer->writeFromAudioSampleBuffer (buffer, 0, frames));
+}
+
 /** Writes a sine tone to a WAV or AIFF file (chosen by the extension). */
 inline void writeSineFile (const juce::File& file, double seconds, double frequency, double sampleRate = 44100.0,
                            int numChannels = 2, int bitsPerSample = 24)

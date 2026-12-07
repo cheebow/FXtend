@@ -22,7 +22,11 @@ struct VoiceStart
 
 /** One triggered FX. Its progress is measured against the musical timeline:
     phase = (ppq - startPpq) / lengthQn, and the body ends on the exact sample
-    where phase reaches 1, regardless of how long the MIDI note was held. */
+    where phase reaches 1, regardless of how long the MIDI note was held.
+
+    A sample layer with a One-shot anchor is the one thing that outlasts the
+    body: what follows its anchor plays on after the Body End (state `after`),
+    without the body's end fade, until it runs out or the voice is released. */
 class FxVoice
 {
 public:
@@ -30,28 +34,39 @@ public:
 
     void start (const VoiceStart& start) noexcept;
 
-    /** Short forced fade-out beginning at the given sample of the next rendered block. */
+    /** Short forced fade-out beginning at the given sample of the next
+        rendered block. Ends the part after the body, too. */
     void release (int sampleOffset) noexcept;
 
     /** Immediate stop without a fade (transport jumps, stop). */
     void kill() noexcept;
 
     bool isActive() const noexcept     { return state != State::idle; }
-    bool isInBody() const noexcept     { return state == State::body; }
+    bool isInBody() const noexcept     { return state == State::body && ! releasing; }
+
+    /** Sounding and not yet released: in its body, or in the part of an anchored one-shot after it. */
+    bool canRelease() const noexcept   { return state != State::idle && ! releasing; }
     double getPhase() const noexcept   { return phase; }
     std::uint64_t getAge() const noexcept { return age; }
 
     /** Adds this voice's output for the block into left/right.
         bodyGate receives this voice's end-of-body envelope (1 while sounding,
-        falling to 0 on the last samples), combined with other voices by maximum. */
+        falling to 0 on the last samples - of the body, or of the part after
+        it), combined with other voices by maximum. */
     void render (float* left, float* right, float* bodyGate, int numSamples, const BlockTiming& timing,
                  const Patch& patch, const SampleSources& sources) noexcept;
 
 private:
-    enum class State { idle, body, releasing };
+    enum class State { idle, body, after };
+
+    /** The part after the body, from sample n of the block. False when it has ended. */
+    bool renderAfterBody (float* left, float* right, float* bodyGate, int n, int numSamples, int releaseFrom,
+                          const BlockTiming& timing, const Patch& patch, const SampleSources& sources,
+                          double bodySamples) noexcept;
 
     double sampleRate = 44100.0;
     State state = State::idle;
+    bool releasing = false;
 
     double startPpq = 0.0;
     double endPpq = 0.0;

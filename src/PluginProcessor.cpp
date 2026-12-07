@@ -370,9 +370,11 @@ bool FXtendAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
 
 double FXtendAudioProcessor::getTailLengthSeconds() const
 {
-    // Only a Natural tail rings on after the body; give hosts room to render it.
-    // Hosts ask from any thread, so this reads the one parameter and nothing else.
-    return reader.readTailMode() == TailMode::natural ? 8.0 : 0.0;
+    // A Natural tail rings on after the body, and so does what an anchored
+    // one-shot plays after its anchor; give hosts room to render them.
+    // Hosts ask from any thread, so this reads one parameter and one value
+    // kept up to date by the timer (updateStretchRequests), and nothing else.
+    return (reader.readTailMode() == TailMode::natural ? 8.0 : 0.0) + afterBodySeconds.load();
 }
 
 TransportState FXtendAudioProcessor::readTransport() const
@@ -1160,6 +1162,8 @@ void FXtendAudioProcessor::updateStretchRequests()
     const TimeSignature signature { stretchTimeSigNumerator.load(), stretchTimeSigDenominator.load() };
     const double bodySeconds = FxEngine::lengthInQuarterNotes (settings.lengthUnit, settings.lengthValue, signature) * 60.0 / bpm;
 
+    double afterBody = 0.0;         // the longest part of an anchored one-shot after the Body End
+
     for (int slot = 0; slot < numSampleLayers; ++slot)
     {
         const auto& params = patch.samples[(size_t) slot];
@@ -1173,17 +1177,22 @@ void FXtendAudioProcessor::updateStretchRequests()
 
             const auto wanted = makeStretchJob (target.data, params, bodySeconds);
 
-            // An End-aligned one-shot longer than its part of the body loses its start.
+            // An End-aligned one-shot longer than its part of the body loses
+            // its start: what comes before its anchor (without an anchor, the
+            // whole trim) is longer than the layer. What comes after the
+            // anchor plays on past the Body End.
             double headCut = 0.0;
 
             if (target.data != nullptr && target.data->sampleRate > 0.0
                 && params.getMode() == SampleMode::oneShot && params.isEndAligned())
             {
-                const double trimmed = juce::jmax (0.0, (double) juce::jlimit (0.0f, 1.0f, params.trimEnd) - (double) juce::jlimit (0.0f, 1.0f, params.trimStart));
-                const double sampleSeconds = trimmed * target.data->getNumFrames() / target.data->sampleRate
-                                             / std::pow (2.0, (double) params.pitch / 12.0);
+                const auto split = SampleLayer::splitAtAnchor (params, (double) target.data->getNumFrames());
+                const double secondsPerFrame = 1.0 / target.data->sampleRate / std::pow (2.0, (double) params.pitch / 12.0);
                 const double layerSeconds = bodySeconds * juce::jmax (0.0, (double) juce::jlimit (0.0f, 1.0f, params.end) - (double) juce::jlimit (0.0f, 1.0f, params.start));
-                headCut = juce::jmax (0.0, sampleSeconds - layerSeconds);
+                headCut = juce::jmax (0.0, split.beforeEnd * secondsPerFrame - layerSeconds);
+
+                if (params.isEnabled())
+                    afterBody = juce::jmax (afterBody, split.afterEnd * secondsPerFrame);
             }
 
             // Shown to the nearest millisecond: no need to refresh the editor for less.
@@ -1222,6 +1231,8 @@ void FXtendAudioProcessor::updateStretchRequests()
         if (changed)
             ++sampleRevision;
     }
+
+    afterBodySeconds.store (afterBody);
 }
 
 void FXtendAudioProcessor::stretchFinished (int slot, const StretchJob& job, SampleData::Ptr result)
@@ -1325,14 +1336,14 @@ struct FXtendAudioProcessor::DecodedState
     juce::String presetName;
 
     /** Parameters that versions after 0.1.0 added, so a project may lack them:
-        Stopped Notes (0.1.3) and each sample slot's Align. */
+        Stopped Notes (0.1.3) and each sample slot's Align and Anchor. */
     static bool isAddedLater (const juce::String& id)
     {
         if (id == ParamIDs::stoppedNotes)
             return true;
 
         for (const auto& field : getSampleLayerFields())
-            if (juce::String (field.id) == "align")
+            if (juce::String (field.id) == "align" || juce::String (field.id) == "anchor")
                 for (int slot = 0; slot < numSampleLayers; ++slot)
                     if (id == ParamIDs::sampleLayer (slot, field))
                         return true;

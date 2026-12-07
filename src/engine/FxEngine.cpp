@@ -94,8 +94,9 @@ void FxEngine::releaseHeldNotes (int noteKey, int sampleOffset) noexcept
         heldNotes[i] = notHeld;
 
         // A key let go after its FX has finished changes nothing: the whole
-        // sound was heard, and a Natural tail may ring out.
-        if (voices[i].isInBody())
+        // sound was heard, and a Natural tail may ring out. (What an anchored
+        // one-shot plays after the Body End is still the FX: it stops.)
+        if (voices[i].canRelease())
         {
             voices[i].release (sampleOffset);
             released = true;

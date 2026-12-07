@@ -1,4 +1,5 @@
 #include "SamplePanel.h"
+#include "../sample/SamplePeak.h"
 
 #include <cheebow/audio/ui/Popups.h>
 
@@ -28,6 +29,164 @@ namespace
     {
         return name.length() <= maxLength ? name : name.substring (0, maxLength - 1) + juce::String::fromUTF8 ("\xe2\x80\xa6");
     }
+
+    /** Sets a parameter as one gesture, as a click on a control would. */
+    void setAsGesture (juce::AudioProcessorValueTreeState& state, const juce::String& id, float value)
+    {
+        if (auto* parameter = state.getParameter (id))
+        {
+            parameter->beginChangeGesture();
+            parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+            parameter->endChangeGesture();
+        }
+    }
+
+    constexpr float fineDragScale = 0.1f;       // Shift-drag: a tenth of the movement
+}
+
+//==============================================================================
+
+void SamplePanel::Thumbnail::setAnchorParameter (juce::RangedAudioParameter* parameter)
+{
+    attachment.reset();
+    dragging = false;
+    anchor = 1.0f;
+
+    if (parameter != nullptr)
+    {
+        attachment = std::make_unique<juce::ParameterAttachment> (*parameter, [this] (float value)
+        {
+            if (! juce::exactlyEqual (value, anchor))
+            {
+                anchor = value;
+                repaint();
+            }
+        });
+
+        attachment->sendInitialUpdate();
+    }
+
+    repaint();
+}
+
+void SamplePanel::Thumbnail::setWaveform (std::vector<float> newPeaks)
+{
+    peaks = std::move (newPeaks);
+    repaint();
+}
+
+void SamplePanel::Thumbnail::setView (float newTrimStart, float newTrimEnd, bool isReversed, bool isAnchorUsed)
+{
+    trimStart = newTrimStart;
+    trimEnd = newTrimEnd;
+    reversed = isReversed;
+    anchorUsed = isAnchorUsed;
+    repaint();
+}
+
+float SamplePanel::Thumbnail::positionAt (float x) const noexcept
+{
+    return juce::jlimit (0.0f, 1.0f, x / juce::jmax (1.0f, (float) getWidth()));
+}
+
+float SamplePanel::Thumbnail::xOf (float position) const noexcept
+{
+    return juce::jlimit (1.0f, (float) getWidth() - 1.0f, position * (float) getWidth());
+}
+
+void SamplePanel::Thumbnail::paint (juce::Graphics& g)
+{
+    const auto area = getLocalBounds().toFloat();
+    g.setColour (Colours::control.withAlpha (0.6f));
+    g.fillRoundedRectangle (area, 3.0f);
+
+    if (peaks.empty())
+        return;
+
+    auto* theme = dynamic_cast<Theme*> (&getLookAndFeel());
+    const auto accent = theme != nullptr ? theme->getAccent() : Colours::text;
+    const float columnWidth = area.getWidth() / (float) peaks.size();
+    const float visibleStart = juce::jlimit (0.0f, 1.0f, trimStart);
+    const float visibleEnd = juce::jlimit (visibleStart, 1.0f, trimEnd);
+
+    for (size_t column = 0; column < peaks.size(); ++column)
+    {
+        const float position = ((float) column + 0.5f) / (float) peaks.size();
+        const float height = juce::jmax (1.0f, peaks[column] * (area.getHeight() - 4.0f));
+        const bool used = position >= visibleStart && position <= visibleEnd;
+
+        g.setColour (used ? accent : Colours::dimText.withAlpha (0.35f));
+        g.fillRect (area.getX() + (float) column * columnWidth, area.getCentreY() - height * 0.5f, columnWidth + 0.3f, height);
+    }
+
+    if (reversed)
+    {
+        g.setColour (Colours::text);
+        g.setFont (font (10.0f, true));
+        g.drawText ("REV", area.reduced (4.0f, 2.0f), juce::Justification::topRight);
+    }
+
+    // The anchor: a line with a small handle at the top. Bright only where it
+    // takes effect (One-shot, Align End, strictly inside the trim).
+    if (attachment != nullptr)
+    {
+        const bool effective = anchorUsed && anchor > visibleStart && anchor < visibleEnd;
+        const float x = xOf (anchor);
+        const auto colour = effective ? Colours::text : Colours::dimText.withAlpha (anchorUsed ? 0.8f : 0.4f);
+
+        g.setColour (colour);
+        g.fillRect (x - 0.75f, area.getY(), 1.5f, area.getHeight());
+
+        juce::Path handle;
+        handle.addTriangle (x - 4.5f, area.getY(), x + 4.5f, area.getY(), x, area.getY() + 6.0f);
+        g.fillPath (handle);
+    }
+}
+
+void SamplePanel::Thumbnail::mouseDown (const juce::MouseEvent& event)
+{
+    if (attachment == nullptr || peaks.empty())
+        return;
+
+    dragging = true;
+    dragStartAnchor = anchor;
+    attachment->beginGesture();
+
+    if (! event.mods.isShiftDown())
+        attachment->setValueAsPartOfGesture (positionAt ((float) event.x));
+}
+
+void SamplePanel::Thumbnail::mouseDrag (const juce::MouseEvent& event)
+{
+    if (! dragging)
+        return;
+
+    const float value = event.mods.isShiftDown()
+                            ? dragStartAnchor + fineDragScale * (float) event.getDistanceFromDragStartX() / juce::jmax (1.0f, (float) getWidth())
+                            : positionAt ((float) event.x);
+
+    attachment->setValueAsPartOfGesture (juce::jlimit (0.0f, 1.0f, value));
+}
+
+void SamplePanel::Thumbnail::mouseUp (const juce::MouseEvent&)
+{
+    if (dragging)
+    {
+        dragging = false;
+        attachment->endGesture();
+    }
+}
+
+void SamplePanel::Thumbnail::mouseDoubleClick (const juce::MouseEvent&)
+{
+    if (attachment != nullptr && ! peaks.empty())
+        attachment->setValueAsCompleteGesture (1.0f);       // the end of the file: no anchor
+}
+
+void SamplePanel::Thumbnail::mouseMove (const juce::MouseEvent&)
+{
+    setMouseCursor (attachment != nullptr && ! peaks.empty() ? juce::MouseCursor::LeftRightResizeCursor
+                                                             : juce::MouseCursor::NormalCursor);
 }
 
 void SamplePanel::SlotButton::setState (bool holdsSampleNow, bool isSelected)
@@ -136,9 +295,18 @@ SamplePanel::SamplePanel (FXtendAudioProcessor& processorToUse) : processor (pro
 
     loadButton.onClick = [this] { chooseFile (selectedSlot); };
     clearButton.onClick = [this] { processor.clearSample (selectedSlot); };
+    peakButton.onClick = [this] { anchorToPeak(); };
     loadButton.setTooltip ("Load a WAV or AIFF into the selected slot (or drop files onto a slot)");
+    peakButton.setTooltip ("Finds the loudest point of the trimmed sample and sets the Anchor there.\n"
+                           "Also switches this slot to One-shot with Align End: the peak lands on the\n"
+                           "layer's end (the Body End by default) and the rest plays on after it.");
     addAndMakeVisible (loadButton);
     addAndMakeVisible (clearButton);
+    addAndMakeVisible (peakButton);
+
+    thumbnail.setTooltip ("Anchor (One-shot, Align End): drag to set the point that lands on the layer's end.\n"
+                          "Shift-drag for fine moves; double-click to go back to the end (no anchor).");
+    addAndMakeVisible (thumbnail);
 
     statusLabel.setFont (font (12.5f));
     statusLabel.setJustificationType (juce::Justification::centredLeft);
@@ -185,6 +353,10 @@ void SamplePanel::rebuildControls()
         }
     }
 
+    const auto* anchorField = findField ("anchor");
+    thumbnail.setAnchorParameter (anchorField != nullptr ? processor.getParameters().getParameter (ParamIDs::sampleLayer (selectedSlot, *anchorField))
+                                                         : nullptr);
+    shownAnchor = -1.0f;        // the timer brings the view up to date
     resized();
 }
 
@@ -253,6 +425,7 @@ void SamplePanel::refresh()
     statusLabel.setText (status, juce::dontSendNotification);
     statusLabel.setColour (juce::Label::textColourId, colour);
     clearButton.setEnabled (! info.ref.isEmpty());
+    peakButton.setEnabled (info.loaded);
     loadButton.setButtonText (info.ref.isEmpty() ? "Load..." : "Replace...");
 
     if (info.loaded && ! slotToggles[(size_t) selectedSlot].getToggleState())
@@ -268,22 +441,22 @@ void SamplePanel::refresh()
 
 void SamplePanel::rebuildThumbnail()
 {
-    thumbnail.clear();
+    std::vector<float> peaks;
 
     if (const auto data = processor.getSampleData (selectedSlot))
     {
         const int frames = data->getNumFrames();
-        thumbnail.assign ((size_t) thumbnailColumns, 0.0f);
+        peaks.assign ((size_t) thumbnailColumns, 0.0f);
 
         for (int column = 0; column < thumbnailColumns && frames > 0; ++column)
         {
             const int from = (int) ((juce::int64) column * frames / thumbnailColumns);
             const int count = juce::jmax (1, (int) ((juce::int64) (column + 1) * frames / thumbnailColumns) - from);
-            thumbnail[(size_t) column] = juce::jmin (1.0f, data->audio.getMagnitude (from, juce::jmin (count, frames - from)));
+            peaks[(size_t) column] = juce::jmin (1.0f, data->audio.getMagnitude (from, juce::jmin (count, frames - from)));
         }
     }
 
-    repaint (thumbnailArea);
+    thumbnail.setWaveform (std::move (peaks));
 }
 
 void SamplePanel::timerCallback()
@@ -297,14 +470,49 @@ void SamplePanel::timerCallback()
         refresh();
     }
 
+    // The anchor itself comes through the thumbnail's attachment; this is what it depends on.
+    const bool anchorUsed = params.getMode() == SampleMode::oneShot && params.isEndAligned();
+
     if (! juce::exactlyEqual (params.trimStart, shownTrimStart) || ! juce::exactlyEqual (params.trimEnd, shownTrimEnd)
-        || params.isReversed() != shownReverse)
+        || params.isReversed() != shownReverse || anchorUsed != shownAnchorUsed || ! juce::exactlyEqual (params.anchor, shownAnchor))
     {
         shownTrimStart = params.trimStart;
         shownTrimEnd = params.trimEnd;
         shownReverse = params.isReversed();
-        repaint (thumbnailArea);
+        shownAnchorUsed = anchorUsed;
+        shownAnchor = params.anchor;
+        thumbnail.setView (shownTrimStart, shownTrimEnd, shownReverse, shownAnchorUsed);
     }
+}
+
+void SamplePanel::anchorToPeak()
+{
+    const auto data = processor.getSampleData (selectedSlot);
+
+    if (data == nullptr)
+        return;
+
+    const auto params = processor.getCurrentPatch().samples[(size_t) selectedSlot];
+    const auto peak = findSamplePeak (data->audio, data->sampleRate, params.trimStart, params.trimEnd);
+
+    if (! peak.has_value())
+    {
+        if (onMessage)
+            onMessage ("No peak to find: the trimmed part of the sample is silent.", false);
+
+        return;
+    }
+
+    auto& state = processor.getParameters();
+
+    if (const auto* field = findField ("anchor"))
+        setAsGesture (state, ParamIDs::sampleLayer (selectedSlot, *field), (float) *peak);
+
+    if (const auto* field = findField ("mode"))
+        setAsGesture (state, ParamIDs::sampleLayer (selectedSlot, *field), (float) (int) SampleMode::oneShot);
+
+    if (const auto* field = findField ("align"))
+        setAsGesture (state, ParamIDs::sampleLayer (selectedSlot, *field), 1.0f);
 }
 
 //==============================================================================
@@ -478,37 +686,6 @@ void SamplePanel::paint (juce::Graphics& g)
         g.setColour (theme != nullptr ? theme->getAccent() : Colours::text);
         g.drawRoundedRectangle (slotButtons[(size_t) dragTargetSlot].getBounds().toFloat().expanded (2.0f), 5.0f, 2.0f);
     }
-
-    // Thumbnail of the selected sample with the trimmed-away parts dimmed.
-    const auto area = thumbnailArea.toFloat();
-    g.setColour (Colours::control.withAlpha (0.6f));
-    g.fillRoundedRectangle (area, 3.0f);
-
-    if (! thumbnail.empty())
-    {
-        auto* theme = dynamic_cast<Theme*> (&getLookAndFeel());
-        const auto accent = theme != nullptr ? theme->getAccent() : Colours::text;
-        const float columnWidth = area.getWidth() / (float) thumbnail.size();
-        const float trimStart = juce::jlimit (0.0f, 1.0f, shownTrimStart);
-        const float trimEnd = juce::jlimit (trimStart, 1.0f, shownTrimEnd);
-
-        for (size_t column = 0; column < thumbnail.size(); ++column)
-        {
-            const float position = ((float) column + 0.5f) / (float) thumbnail.size();
-            const float height = juce::jmax (1.0f, thumbnail[column] * (area.getHeight() - 4.0f));
-            const bool used = position >= trimStart && position <= trimEnd;
-
-            g.setColour (used ? accent : Colours::dimText.withAlpha (0.35f));
-            g.fillRect (area.getX() + (float) column * columnWidth, area.getCentreY() - height * 0.5f, columnWidth + 0.3f, height);
-        }
-
-        if (shownReverse)
-        {
-            g.setColour (Colours::text);
-            g.setFont (font (10.0f, true));
-            g.drawText ("REV", area.reduced (4.0f, 2.0f), juce::Justification::topRight);
-        }
-    }
 }
 
 void SamplePanel::resized()
@@ -521,14 +698,15 @@ void SamplePanel::resized()
 
     for (size_t i = 0; i < slotButtons.size(); ++i)
     {
-        auto cell = slotRow.removeFromLeft (132).reduced (2, 0);
+        auto cell = slotRow.removeFromLeft (124).reduced (2, 0);
         slotToggles[i].setBounds (cell.removeFromLeft (36));      // the series switch
         slotButtons[i].setBounds (cell);
     }
 
     slotRow.removeFromLeft (6);
     loadButton.setBounds (slotRow.removeFromLeft (84).reduced (2, 0));
-    clearButton.setBounds (slotRow.removeFromLeft (60).reduced (2, 0));
+    clearButton.setBounds (slotRow.removeFromLeft (56).reduced (2, 0));
+    peakButton.setBounds (slotRow.removeFromLeft (52).reduced (2, 0));
     slotRow.removeFromLeft (8);
     statusLabel.setBounds (slotRow);
 
@@ -540,7 +718,7 @@ void SamplePanel::resized()
     for (auto& control : controls)
         control->setBounds (controlRow.removeFromLeft (cellWidth));
 
-    thumbnailArea = controlRow.reduced (4, 5);
+    thumbnail.setBounds (controlRow.reduced (4, 5));
 }
 
 } // namespace fxui

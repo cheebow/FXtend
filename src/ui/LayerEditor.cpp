@@ -45,7 +45,8 @@ namespace
         { "VOLUME", { "ampStart", "ampEnd", "ampShape", "ampTension", "", "", "", "" }, volumeGraph },
         // Its own row: TIME is full (its last column is the span graph). The
         // field is labelled with the mode it applies to: "ALIGN  One-shot: End".
-        { "ALIGN",  { "align", "", "", "", "", "", "", "" }, noGraph },
+        // Anchor (One-shot, End: the point of the file on the layer's end) goes with it.
+        { "ALIGN",  { "align", "anchor", "", "", "", "", "", "" }, noGraph },
         {}, {}, {},
     };
 
@@ -276,18 +277,27 @@ void LayerEditor::refreshRelevance()
 {
     if (isSampleTab (selectedTab))
     {
-        // Align only does something in One-shot: shown, but dimmed otherwise.
+        // Align only does something in One-shot, and Anchor only in One-shot
+        // with Align End: shown, but dimmed otherwise.
         const auto* modeField = find (getSampleLayerFields(), "mode");
+        const auto* alignField = find (getSampleLayerFields(), "align");
         const int mode = juce::roundToInt (state.getRawParameterValue (ParamIDs::sampleLayer (sampleSlot, *modeField))->load());
+        const bool endAligned = state.getRawParameterValue (ParamIDs::sampleLayer (sampleSlot, *alignField))->load() >= 0.5f;
+        const int shown = mode * 2 + (endAligned ? 1 : 0);
 
-        if (mode == shownType)
+        if (shown == shownType)
             return;
 
-        shownType = mode;
+        shownType = shown;
+        const bool oneShot = (SampleMode) mode == SampleMode::oneShot;
 
         for (auto& control : controls)
+        {
             if (control->field.id == "align")
-                control->setRelevant ((SampleMode) mode == SampleMode::oneShot);
+                control->setRelevant (oneShot);
+            else if (control->field.id == "anchor")
+                control->setRelevant (oneShot && endAligned);
+        }
 
         return;
     }

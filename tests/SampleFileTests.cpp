@@ -598,3 +598,101 @@ TEST_CASE ("Align End: the editor is told how much of a too-long sample is cut, 
         REQUIRE (reopened.left == original.left);
     }
 }
+
+TEST_CASE ("Anchor: the head cut counts up to the anchor, the host hears of the part after the Body End, presets and projects keep it", "[samplefile][plugin][anchor]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    FakePlayHead playHead;
+
+    const auto file = storage.root.getChildFile ("reverse cymbal.wav");
+    writeSineFile (file, 3.0, 440.0);
+    REQUIRE (processor.loadSample (0, file).wasOk());
+
+    const auto anchorId = ParamIDs::sampleLayer (0, sampleField ("anchor"));
+    auto& asProcessor = static_cast<juce::AudioProcessor&> (processor);
+
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("mode")), (float) (int) SampleMode::oneShot);
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("align")), 1.0f);
+    setParameter (processor, ParamIDs::lengthValue, 1.0f);              // 1 bar at 128 BPM = 1.875 s
+    playNote (processor, playHead, 512, 4096, 48000.0, false);          // let the plugin see the tempo
+
+    // No anchor: the whole 3 s lead up to the end, and nothing follows it.
+    processor.updateStretchRequests();
+    REQUIRE (processor.getSampleInfo (0).headCutSeconds == Catch::Approx (3.0 - 1.875).margin (0.001));
+    REQUIRE (asProcessor.getTailLengthSeconds() == 0.0);
+
+    // Anchor at 0.8: 2.4 s before it, 0.6 s after it.
+    setParameter (processor, anchorId, 0.8f);
+    processor.updateStretchRequests();
+    REQUIRE (processor.getSampleInfo (0).headCutSeconds == Catch::Approx (2.4 - 1.875).margin (0.001));
+    REQUIRE (asProcessor.getTailLengthSeconds() == Catch::Approx (0.6).margin (0.001));
+
+    setParameter (processor, ParamIDs::tailMode, 1.0f);                 // Natural: its tail comes on top
+    REQUIRE (asProcessor.getTailLengthSeconds() == Catch::Approx (8.6).margin (0.001));
+    setParameter (processor, ParamIDs::tailMode, 0.0f);
+
+    // Pitch +12 halves both parts.
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("pitch")), 12.0f);
+    processor.updateStretchRequests();
+    REQUIRE (processor.getSampleInfo (0).headCutSeconds == 0.0);
+    REQUIRE (asProcessor.getTailLengthSeconds() == Catch::Approx (0.3).margin (0.001));
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("pitch")), 0.0f);
+
+    SECTION ("Only where it counts: One-shot, Align End, and a slot that plays")
+    {
+        setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("align")), 0.0f);
+        processor.updateStretchRequests();
+        REQUIRE (asProcessor.getTailLengthSeconds() == 0.0);
+        REQUIRE (processor.getSampleInfo (0).headCutSeconds == 0.0);
+
+        setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("align")), 1.0f);
+        setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("on")), 0.0f);
+        processor.updateStretchRequests();
+        REQUIRE (asProcessor.getTailLengthSeconds() == 0.0);
+    }
+
+    SECTION ("A preset keeps the anchor; one without it has none")
+    {
+        REQUIRE (processor.saveUserPreset ("Peak").wasOk());
+        setParameter (processor, anchorId, 1.0f);
+        REQUIRE (processor.loadPreset (processor.getPresetManager().indexOf ("Peak")).wasOk());
+        REQUIRE (processor.getCurrentPatch().samples[0].anchor == Catch::Approx (0.8f));
+
+        const auto text = storage.root.getChildFile ("Presets/Peak.fxpreset").loadFileAsString();
+        const auto withoutAnchor = text.replace ("\"anchor\"", "\"unknown\"");
+        REQUIRE (withoutAnchor != text);
+
+        PresetData old;
+        REQUIRE (PresetSerializer::fromJson (withoutAnchor, old).wasOk());
+        REQUIRE (old.patch.samples[0].anchor == 1.0f);
+        REQUIRE (old.patch.samples[0].isEndAligned());
+    }
+
+    SECTION ("A project keeps the anchor and plays the same, the part after the Body End included")
+    {
+        juce::MemoryBlock project;
+        processor.getStateInformation (project);
+
+        FXtendAudioProcessor restored (storage.root);
+        restored.setStateInformation (project.getData(), (int) project.getSize());
+        REQUIRE (restored.takeStateRejection().isEmpty());
+        REQUIRE (restored.getCurrentPatch().samples[0].anchor == Catch::Approx (0.8f));
+
+        juce::MemoryBlock again;
+        restored.getStateInformation (again);
+        REQUIRE (again == project);
+
+        playNote (restored, playHead, 512, 4096, 48000.0, false);
+        restored.updateStretchRequests();
+        REQUIRE (static_cast<juce::AudioProcessor&> (restored).getTailLengthSeconds() == Catch::Approx (0.6).margin (0.001));
+
+        processor.setNonRealtime (true);
+        restored.setNonRealtime (true);
+        const auto original = playNote (processor, playHead, 512, 3 * 48000);
+        const auto reopened = playNote (restored, playHead, 512, 3 * 48000);
+        REQUIRE (original.lastAudible > 90000 + 28800 - 200);               // 0.6 s after the bar line
+        REQUIRE (reopened.left == original.left);
+    }
+}

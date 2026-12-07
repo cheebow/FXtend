@@ -9,17 +9,37 @@ namespace
 {
     constexpr int parameterVersion = 1;
 
-    // Parameters added after 0.1.4 (each sample slot's Align). The Audio Unit
-    // wrapper lists parameters by this hint first, so a higher one keeps the
-    // parameters that were already there in the places they had.
-    constexpr int laterParameterVersion = 2;
+    // The Audio Unit wrapper lists parameters by this hint first (then by a
+    // hash of the ID), so parameters added later get a higher hint than every
+    // parameter a released version had, and keep those in the places they had.
+    //  - 2: each sample slot's Align and Anchor, both added after 0.1.4 and
+    //    first released together in 0.1.5. The last version released (0.1.4)
+    //    had neither, so the two kinds may share a hint.
+    // Fixed here, never derived from tags or the build. A parameter added
+    // after 0.1.5 needs 3.
+    constexpr int alignParameterVersion = 2;
+    constexpr int anchorParameterVersion = 2;
 
     juce::ParameterID pid (const juce::String& id, int version = parameterVersion)      { return { id, version }; }
 
-    /** Sample fields that came after the release: their parameters go after all the others. */
+    /** The version hint of a sample field that came after the release, or 0 for
+        one that was there from the start. Later ones go after all the others. */
+    int laterVersionOf (const SampleField& field)
+    {
+        const juce::String id (field.id);
+
+        if (id == "align")
+            return alignParameterVersion;
+
+        if (id == "anchor")
+            return anchorParameterVersion;
+
+        return 0;
+    }
+
     bool comesAfterRelease (const SampleField& field)
     {
-        return juce::String (field.id) == "align";
+        return laterVersionOf (field) != 0;
     }
 
     juce::StringArray splitChoices (const char* choices)
@@ -217,14 +237,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<Choice> (pid (ParamIDs::stoppedNotes), "Notes While Stopped",
                                           splitChoices (stoppedNotesChoices), (int) stoppedDefault));
 
-    // Added after 0.1.4: each sample slot's Align. Last again, and with a
-    // higher version hint, so that every parameter a released version had
-    // keeps its position, in VST3 and in the Audio Unit parameter list.
-    for (int slot = 0; slot < numSampleLayers; ++slot)
-        for (const auto& field : getSampleLayerFields())
-            if (comesAfterRelease (field))
-                layout.add (makeFieldParameter (ParamIDs::sampleLayer (slot, field), "P" + juce::String (slot + 1) + " " + field.name,
-                                                field, laterParameterVersion));
+    // Added after 0.1.4: each sample slot's Align, then each slot's Anchor
+    // (P1..P4 Align, then P1..P4 Anchor). Last again, and with a higher
+    // version hint, so that every parameter a released version had keeps its
+    // position, in VST3 and in the Audio Unit parameter list.
+    for (const auto* id : { "align", "anchor" })
+        for (int slot = 0; slot < numSampleLayers; ++slot)
+            for (const auto& field : getSampleLayerFields())
+                if (juce::String (field.id) == id)
+                    layout.add (makeFieldParameter (ParamIDs::sampleLayer (slot, field), "P" + juce::String (slot + 1) + " " + field.name,
+                                                    field, laterVersionOf (field)));
 
     return layout;
 }
