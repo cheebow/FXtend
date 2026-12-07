@@ -66,7 +66,8 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 - 配布用ビルド（`-DFXTEND_DISTRIBUTION_BUILD=ON`、`scripts/package-macos.sh`）は、手元の Kit（キャッシュに残ったものを含む）、FetchContent の切り離し、自動コピーを拒否し、固定した SDK だけを使う（`scripts/test_cmake_guards.sh` が確かめる）。
 - CTest `fxtend_no_test_hooks`: プラグインのバイナリーに注入口がないこと（テストのプログラムには入っていることが対照）。
 - CI: `.github/workflows/build.yml`（構成・自動コピーの確認・ビルド・CTest・構成の検査）。
-- JUCE（9.0.5）、Rubber Band、Catch2 は、これまでどおりタグで取得している（Kit の LEGACY-015。段階 6H で扱う）。
+- JUCE は 9.0.6 の完全なコミット（`654bdbc7a9db0dae90849b44abe91f339e9f0768`。CheebowAudioKit とほかの 3 製品と同じ）のアーカイブを取得し、SHA-256 を照合する。手元の JUCE（`-DFETCHCONTENT_SOURCE_DIR_JUCE`）を使うときも、版（Git の作業ツリーならコミットも）が違えば構成が止まる。JUCE のソースは変えない。
+- Rubber Band、Catch2 は、これまでどおりタグで取得している（Kit の LEGACY-015。段階 6H で扱う）。
 
 ## 独立コードレビュー 1 への対応（Kit の段階 6H-R、2026-12-07）
 
@@ -75,6 +76,16 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 - **M-1（管理フォルダーの外のサンプル）**: 取り込むファイル（利用者が選んだもの）と、保存された状態・プリセットが指す元のファイル（`SampleManager::locate`）は、名前で確かめてから開いていた。その名前が FIFO・デバイスだと読み取りが終わらず、巨大なファイルは上限なしにハッシュを計算していた。Kit の `RegularFileReader`（開いてから確かめる）で読む（`OutsideFileStream`・`hashOutsideFile`）: 通常ファイルで、`maxFileBytes` 以下のものだけを読み、読んでいる間に変わったものは使わない。**通常ファイルへのリンクは今までどおり読める**。
 - **プリセットの一覧（K-1）**: 一覧の読み取りを Kit の `readLimited` にした。フォルダーに FIFO・デバイスがあっても一覧が止まらない。
 - **文面**: 取り込みで、大きすぎるファイルは「The sample "…" is too large.」、読めないものは「"…" could not be read.」。
-- **X-1（既知の制限）**: サンプルだけを変えたとき、JUCE 9.0.5 の AU のラッパーは `nonParameterStateChanged` を見ないので、AU のホストへは変更が伝わらない。状態そのものは、ホストが求めたときに完全に返す。AU のホストが、そのプロジェクトの保存を促すかは、ホストで確かめていない。
+- **X-1（既知の制限）**: サンプルだけを変えたとき、JUCE の AU のラッパー（9.0.5 でも 9.0.6 でも）は `nonParameterStateChanged` を見ないので、AU のホストへは変更が伝わらない。状態そのものは、ホストが求めたときに完全に返す。AU のホストが、そのプロジェクトの保存を促すかは、ホストで確かめていない。
 - **X-2**: `stateLock` を持ったままパラメーターをホストへ報告する経路は、JUCE のラッパーが、ホストが始めた復元の間の報告を捨てることに依存している。JUCE を更新するときに確かめ直す（`src/PluginProcessor.h` の注記）。動作は変えていない。
 - 変えていないもの: 状態とプリセットの形式、サンプルの ID（SHA-256）、パラメーター、DSP、UI、JUCE（9.0.5）、製品の版。
+
+## JUCE 9.0.6 への更新（Kit の段階 6H の H-6、2026-12-07）
+
+JUCE を 9.0.5（タグ）から 9.0.6（コミット `654bdbc7a9db0dae90849b44abe91f339e9f0768`）にした。CheebowAudioKit とほかの 3 製品と同じコミット。手順と確認事項は `CheebowAudioKit/docs/DEPENDENCY_UPDATE.md`、結果は `CheebowAudioKit/docs/COMMONIZATION_6H_H6_REPORT.md`。
+
+- FXtend のソースは変えていない（コメントと文書だけ）。パラメーター、状態とプリセットの形式、音は、更新の前後で同じことを確かめた。
+- **状態の復元の間の通知（X-2）**: `setStateInformation` が `stateLock` を持ったままパラメーターをホストへ報告しても安全なのは、JUCE のラッパーが、ホストが始めた復元の間の報告を捨てるから。9.0.6 でも、その経路は 9.0.5 と同じ: VST3 は `JuceVST3Component::setStateInformation` が復元の間 `inSetState` を立て、`paramChanged`・`beginGesture`・`endGesture` が何もせずに戻る。AU は `RestoreState` が `restoringState` を立て、`sendAUEvent` が戻る。**JUCE を更新するたびに、この経路を読み直す。**
+- **X-1 は変わらない**: 9.0.6 の AU のラッパーも `nonParameterStateChanged` を見ない。既知の制限のまま。
+- これで、CheebowAudioKit（開発リポジトリー）を手元で使う構成（`-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT`）ができるようになった（Kit は JUCE 9.0.6 を求める）。
+

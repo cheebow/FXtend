@@ -62,11 +62,35 @@ endif()
 
 include(FetchContent)
 
+# JUCE is pinned to a full commit: the same one as CheebowAudioKit and the other plug-ins of the series
+# (9.0.6). It is fetched as the archive of that commit and checked against the SHA-256 of that archive, so
+# that a different JUCE is never built silently. JUCE's own sources are not changed.
+# A local JUCE (-DFETCHCONTENT_SOURCE_DIR_JUCE=<checkout>, to avoid the download) must be that version too.
+set(FXTEND_JUCE_VERSION "9.0.6")
+set(FXTEND_JUCE_COMMIT "654bdbc7a9db0dae90849b44abe91f339e9f0768")
+set(FXTEND_JUCE_ARCHIVE_SHA256 "152ac7a137bf738454ee49309ae969d0ae3abdeef7ebf1fb0c479c1f9ccc39b9")
 FetchContent_Declare(JUCE
-    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG 9.0.5
-    GIT_SHALLOW TRUE)
+    URL "https://github.com/juce-framework/JUCE/archive/${FXTEND_JUCE_COMMIT}.tar.gz"
+    URL_HASH "SHA256=${FXTEND_JUCE_ARCHIVE_SHA256}"
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(JUCE)
+
+# The JUCE that is really used (the archive above, or a local one): its version, and for a Git checkout its commit.
+file(STRINGS "${juce_SOURCE_DIR}/CMakeLists.txt" _fxtend_juce_project REGEX "^project\\(JUCE VERSION ")
+if(NOT _fxtend_juce_project MATCHES "VERSION ${FXTEND_JUCE_VERSION} ")
+    message(FATAL_ERROR "FXtend is built with JUCE ${FXTEND_JUCE_VERSION} (${FXTEND_JUCE_COMMIT}), but ${juce_SOURCE_DIR} is "
+                        "\"${_fxtend_juce_project}\". Remove -DFETCHCONTENT_SOURCE_DIR_JUCE, or point it at JUCE ${FXTEND_JUCE_VERSION}.")
+endif()
+if(EXISTS "${juce_SOURCE_DIR}/.git")
+    find_package(Git QUIET)
+    if(Git_FOUND)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${juce_SOURCE_DIR}" rev-parse HEAD
+                        OUTPUT_VARIABLE _fxtend_juce_head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        if(NOT _fxtend_juce_head STREQUAL FXTEND_JUCE_COMMIT)
+            message(FATAL_ERROR "FXtend is built with JUCE ${FXTEND_JUCE_COMMIT}, but the checkout ${juce_SOURCE_DIR} is at \"${_fxtend_juce_head}\".")
+        endif()
+    endif()
+endif()
 
 # Rubber Band (GPL) does the pitch-preserving time stretch. It has no CMake
 # build of its own; its single-file build is all that is needed here.

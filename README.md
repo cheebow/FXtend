@@ -100,7 +100,7 @@ ctest --test-dir build/out --output-on-failure
 
 | 依存 | 固定している版 | ライセンス |
 |---|---|---|
-| [JUCE](https://github.com/juce-framework/JUCE) | 9.0.5（タグ） | AGPLv3（JUCE のデュアルライセンスのうち） |
+| [JUCE](https://github.com/juce-framework/JUCE) | 9.0.6（コミット `654bdbc7a9db0dae90849b44abe91f339e9f0768` のアーカイブ。SHA-256 を照合します） | AGPLv3（JUCE のデュアルライセンスのうち） |
 | [Rubber Band Library](https://github.com/breakfastquay/rubberband) | v4.0.0（タグ） | GPL v2 以降 |
 | [CheebowAudioKit-Shared](https://github.com/cheebow/CheebowAudioKit-Shared) | `CMakeLists.txt` の `FXTEND_KIT_SDK_COMMIT` の完全なコミット SHA（版は `FXTEND_KIT_SDK_VERSION`）。取得した中身を、同梱の `SDK-MANIFEST.json` と照合します | AGPL-3.0-or-later |
 | [Catch2](https://github.com/catchorg/Catch2) | v3.16.1（タグ）。テストだけに使い、プラグインには入りません | Boost Software License 1.0 |

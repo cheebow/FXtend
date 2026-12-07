@@ -24,8 +24,11 @@ OVERRIDE="${FXTEND_KIT_DIR:-/nonexistent/CheebowAudioKit}"
 common=(-G "Unix Makefiles")
 # Reuse the dependencies that an earlier configure already fetched (the release build's folder, or the CI's build-ci):
 # the guards check the configuration, not the download
+# (only a JUCE of the pinned version: an older one left in a build folder would stop every configuration)
+juce_version="$(sed -n 's/^set(FXTEND_JUCE_VERSION "\(.*\)")$/\1/p' "$ROOT/CMakeLists.txt")"
 for deps in "$ROOT/build-dist/_deps" "$ROOT/build-ci/_deps"; do
-    if [ -d "$deps/juce-src" ] && [ -d "$deps/rubberband-src" ]; then
+    if [ -d "$deps/juce-src" ] && [ -d "$deps/rubberband-src" ] \
+       && grep -q "^project(JUCE VERSION $juce_version " "$deps/juce-src/CMakeLists.txt"; then
         common+=("-DFETCHCONTENT_SOURCE_DIR_JUCE=$deps/juce-src" "-DFETCHCONTENT_SOURCE_DIR_RUBBERBAND=$deps/rubberband-src")
         break
     fi

@@ -46,5 +46,5 @@
 ## そのほか
 
 - 検証用のビルドと証跡は、Git 管理外の `build-qa/` に置く（`.gitignore` の `build-*/`）。
-- 依存ライブラリのソースが手元にあれば（`build-dist/_deps` の `juce-src` と `rubberband-src`）、`FETCHCONTENT_SOURCE_DIR_JUCE` / `_RUBBERBAND` で参照して、取得し直さない。Catch2 は手元になく、テストをビルドするときに取得される。
+- 依存ライブラリのソースが手元にあれば（`build-dist/_deps` の `juce-src` と `rubberband-src`）、`FETCHCONTENT_SOURCE_DIR_JUCE` / `_RUBBERBAND` で参照して、取得し直さない。**JUCE は `CMakeLists.txt` で固定した版（9.0.6）でなければ、構成が止まる**（古い `juce-src` が残っているときは、指定を外して取得させる）。Catch2 は手元になく、テストをビルドするときに取得される。
 - テストの一時フォルダーは `FXTEND_TEST_TEMP_DIR` で変えられる。
