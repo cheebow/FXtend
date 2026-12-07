@@ -33,6 +33,10 @@ Align を End にした One-shot で、サンプルの中の 1 点（ピーク�
 - Anchor を動かさなければ（初期値）、これまでの Align End と同じ音です。
 - 以前の版の FXtend では、Anchor は無視され、Anchor なしの Align End で鳴ります（エラーにはなりません）。
 
+### FX の種類を切り替える前に確認
+
+サンプルを読み込んでいるときに FX の種類のタブ（Impact、Riser など）を押すと、サンプルが外れることを知らせる確認が出ます。「Cancel」で、そのままにできます。切り替えた後も、Undo でサンプルごと戻せます。
+
 ## English
 
 ### Align (Start / End) for One-shot
@@ -63,3 +67,7 @@ With a One-shot set to Align End, you can put one point of the sample (its peak)
 - The part after the Anchor plays to its end even with TAIL set to Strict. It stops on the next note (Retrigger: Restart), when a key is let go while stopped (Gate), and when the playhead jumps. With Overlap it plays on. Export WAV puts it in the tail.
 - Left at its default, the Anchor changes nothing: Align End sounds as before.
 - Earlier versions of FXtend ignore the Anchor and play Align End without one (without an error).
+
+### A question before the FX type changes
+
+With samples loaded, pressing an FX type tab (Impact, Riser and so on) now asks first, since the new sound removes them. Cancel keeps everything as it is; after the change, Undo still brings the samples back.

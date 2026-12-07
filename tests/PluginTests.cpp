@@ -526,6 +526,91 @@ TEST_CASE ("Anchor in the editor: Peak sets it and switches to One-shot, Align E
     anchorParameter->removeListener (&gestures);
 }
 
+TEST_CASE ("A type tab asks before it removes loaded samples; without samples it changes at once", "[plugin][ui]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    processor.prepareToPlay (48000.0, 512);
+
+    const auto pump = [] (int milliseconds)
+    {
+        const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) milliseconds;
+
+        while (juce::Time::getMillisecondCounter() < end)
+            CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.02, true);
+    };
+
+    const auto question = [] { return dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent()); };
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+    REQUIRE (editor != nullptr);
+    auto* clap = findButton (*editor, "Clap");
+    REQUIRE (clap != nullptr);
+
+    SECTION ("No samples: no question, the type changes")
+    {
+        clap->triggerClick();
+        pump (400);
+        CHECK (question() == nullptr);
+        CHECK (processor.getCurrentPatch().fxType == FxType::clap);
+        CHECK (processor.getCurrentPresetName() == "Clap (init)");
+    }
+
+    SECTION ("Samples loaded")
+    {
+        writeSwellFile (storage.root.getChildFile ("Reverse Cymbal.wav"), 2.0, 1.2);
+        REQUIRE (processor.loadSample (1, storage.root.getChildFile ("Reverse Cymbal.wav")).wasOk());
+        const auto typeBefore = processor.getCurrentPatch().fxType;
+        const auto nameBefore = processor.getCurrentPresetName();
+
+        clap->triggerClick();
+        pump (400);
+        auto* asked = question();
+        REQUIRE (asked != nullptr);
+        CHECK (asked->getName() == "Change to Clap?");
+        CHECK (findButton (*asked, "Change") != nullptr);
+        CHECK (findButton (*asked, "Cancel") != nullptr);
+
+        // Nothing changes while the question is open.
+        CHECK (processor.getCurrentPatch().fxType == typeBefore);
+        CHECK (! processor.getCurrentPreset (nameBefore).sampleRefs[1].isEmpty());
+
+        SECTION ("Cancel keeps everything")
+        {
+            findButton (*asked, "Cancel")->triggerClick();
+            pump (400);
+            CHECK (question() == nullptr);
+            CHECK (processor.getCurrentPatch().fxType == typeBefore);
+            CHECK (processor.getCurrentPresetName() == nameBefore);
+            CHECK (processor.getCurrentPreset (nameBefore).sampleRefs[1].name == "Reverse Cymbal.wav");
+        }
+
+        SECTION ("Change removes them, and Undo brings them back")
+        {
+            findButton (*asked, "Change")->triggerClick();
+            pump (400);
+            CHECK (question() == nullptr);
+            CHECK (processor.getCurrentPatch().fxType == FxType::clap);
+            CHECK (processor.getCurrentPresetName() == "Clap (init)");
+            CHECK (processor.getCurrentPreset ({}).sampleRefs[1].isEmpty());
+            REQUIRE (processor.canUndoRandomise());
+
+            processor.undoRandomise();
+            CHECK (processor.getCurrentPatch().fxType == typeBefore);
+            CHECK (processor.getCurrentPreset (nameBefore).sampleRefs[1].name == "Reverse Cymbal.wav");
+        }
+
+        SECTION ("Closing the editor with the question open changes nothing")
+        {
+            editor.reset();
+            pump (300);
+            CHECK (processor.getCurrentPatch().fxType == typeBefore);
+            CHECK (processor.getCurrentPreset (nameBefore).sampleRefs[1].name == "Reverse Cymbal.wav");
+        }
+    }
+}
+
 // Pictures of the Anchor (see "Render the editor to PNG files"):
 //   FXTEND_RENDER_DIR=/some/folder FXtendTests "Render the Anchor to PNG files"
 TEST_CASE ("Render the Anchor to PNG files", "[.snapshot]")
@@ -533,7 +618,7 @@ TEST_CASE ("Render the Anchor to PNG files", "[.snapshot]")
     const auto output = DevelopmentOutput::fromEnvironment();
 
     {
-        const auto check = output.checkNames ({ "editor-anchor.png", "editor-anchor-advanced.png", "editor-anchor-stretch.png" });
+        const auto check = output.checkNames ({ "editor-anchor.png", "editor-anchor-advanced.png", "editor-anchor-stretch.png", "editor-type-change.png" });
         INFO (check.getErrorMessage());
         REQUIRE (check.wasOk());
     }
@@ -586,4 +671,19 @@ TEST_CASE ("Render the Anchor to PNG files", "[.snapshot]")
 
     pump (800);
     save (editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f), "editor-anchor-advanced.png");
+
+    // The question a type tab asks while a sample is loaded (answered Cancel).
+    if (auto* main = findButton (*editor, "Main"))
+        main->triggerClick();
+
+    pump (300);
+    auto* impact = findButton (*editor, "Impact");
+    REQUIRE (impact != nullptr);
+    impact->triggerClick();
+    pump (500);
+    auto* question = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+    REQUIRE (question != nullptr);
+    save (question->createComponentSnapshot (question->getLocalBounds(), true, 2.0f), "editor-type-change.png");
+    question->exitModalState (0);
+    pump (300);
 }

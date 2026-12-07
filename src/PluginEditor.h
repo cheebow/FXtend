@@ -67,6 +67,8 @@ private:
     void chooseWavFile();
     void exportWavTo (const juce::File& target, const fxtend::OverwriteConfirmation& confirmation);
     void refreshExportState();
+    /** A type tab: a new sound of that type. Asks first when samples would be removed. */
+    void changeFxType (fxtend::FxType type);
     void confirmReplaceIfNeeded (const juce::File& chosenInDialog, const juce::File& target,
                                  std::function<void (const fxtend::OverwriteConfirmation&)> proceed);
     void finishSave (const juce::String& name, const fxtend::PresetSaveResult& result);

@@ -196,14 +196,8 @@ FXtendAudioProcessorEditor::FXtendAudioProcessorEditor (FXtendAudioProcessor& p)
         auto& button = typeButtons[(size_t) i];
         button.setButtonText (getFxTypeName ((FxType) i));
         button.getProperties().set ("fxType", i);
-        button.setTooltip ("Start a new " + juce::String (getFxTypeName ((FxType) i)) + " sound. Loaded samples are removed (Undo brings them back).");
-        button.onClick = [this, i]
-        {
-            audioProcessor.selectFxType ((FxType) i);
-
-            if (audioProcessor.canUndoRandomise())
-                showMessage ("Samples removed with the type change - Undo brings them back", false);
-        };
+        button.setTooltip ("Start a new " + juce::String (getFxTypeName ((FxType) i)) + " sound. Loaded samples are removed (asked first; Undo brings them back).");
+        button.onClick = [this, i] { changeFxType ((FxType) i); };
         addAndMakeVisible (button);
     }
 
@@ -733,6 +727,46 @@ void FXtendAudioProcessorEditor::choosePackage (bool isImport)
                                                            result.failed());
                                   });
                               });
+}
+
+void FXtendAudioProcessorEditor::changeFxType (FxType type)
+{
+    juce::StringArray loaded;
+
+    for (const auto& ref : audioProcessor.getCurrentPreset (audioProcessor.getCurrentPresetName()).sampleRefs)
+        if (! ref.isEmpty())
+            loaded.add (ref.name.isNotEmpty() ? ref.name : juce::String ("(unnamed)"));
+
+    const auto safeThis = juce::Component::SafePointer<FXtendAudioProcessorEditor> (this);
+    const auto change = [safeThis, type]
+    {
+        if (safeThis == nullptr)
+            return;
+
+        safeThis->audioProcessor.selectFxType (type);
+
+        if (safeThis->audioProcessor.canUndoRandomise())
+            safeThis->showMessage ("Samples removed with the type change - Undo brings them back", false);
+    };
+
+    // A new sound without samples loses nothing that is not on screen: no question.
+    if (loaded.isEmpty())
+    {
+        change();
+        return;
+    }
+
+    const bool one = loaded.size() == 1;
+    dialogs.confirm ("Change to " + juce::String (getFxTypeName (type)) + "?",
+                     juce::String (one ? "The loaded sample " : "The loaded samples ") + "(" + loaded.joinIntoString (", ")
+                         + (one ? ") is" : ") are") + " removed. Undo brings " + (one ? "it" : "them") + " back.",
+                     "Change", "Cancel",
+                     [change] (bool yes)
+                     {
+                         if (yes)
+                             change();
+                     },
+                     juce::MessageBoxIconType::QuestionIcon);
 }
 
 void FXtendAudioProcessorEditor::confirmReplaceIfNeeded (const juce::File& chosenInDialog, const juce::File& target,
