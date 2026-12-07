@@ -33,7 +33,10 @@ option(FXTEND_COPY_PLUGIN_AFTER_BUILD "Install built plugins into the user plugi
 set(FXTEND_KIT_SDK_VERSION "0.12.0")
 set(FXTEND_KIT_SDK_COMMIT "a079e6b310297a272a0cf00aefabd6bd023bca98")
 set(FXTEND_KIT_SOURCE_COMMIT "91c50cf1108eb14ae0668a98922f4a748d27cab7")
-set(FXTEND_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-SDK.git" CACHE STRING
+# The public repository was renamed from CheebowAudioKit-SDK to CheebowAudioKit-Shared (2026-12-07); the old URL
+# redirects, history, tags and commit SHAs are the same. The name inside SDK-MANIFEST.json ("CheebowAudioKit-SDK",
+# checked below) identifies the manifest and was not renamed.
+set(FXTEND_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-Shared.git" CACHE STRING
     "Git URL of the CheebowAudioKit SDK (the pinned commit decides the content)")
 option(FXTEND_DISTRIBUTION_BUILD "Distribution build (scripts/package-macos.sh): no auto-copy, the pinned SDK only" OFF)
 

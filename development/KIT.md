@@ -4,7 +4,7 @@
 
 ## 何を Kit から使うか
 
-FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**CheebowAudioKit SDK**、https://github.com/cheebow/CheebowAudioKit-SDK 、AGPL-3.0-or-later）の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに `SDK-MANIFEST.json` と全ファイルの SHA-256 を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。Kit のソースの写しは持たない。
+FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**CheebowAudioKit-Shared**、https://github.com/cheebow/CheebowAudioKit-Shared 、AGPL-3.0-or-later。2026-12-07 に CheebowAudioKit-SDK から改名した。履歴・タグ・コミットは同じで、前の URL は転送される。この文書の「SDK」は、これのこと）の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに `SDK-MANIFEST.json` と全ファイルの SHA-256 を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。Kit のソースの写しは持たない。
 
 固定している SDK: 0.12.0（`a079e6b`、元の Kit `91c50cf`。ファイルの追加はない。変わったのは `SafeFile`（開いてから確かめる上限つきの読み取り）、`StateValidation`（範囲の処理）、`PresetRevision.h`（`readLimited`）、`HostNotifier`（渡した後の照合）、`juce_preset_rules` が Core をリンクすること）。Kit の段階 6H-R。下の「独立コードレビュー 1 への対応」）。その前: 0.10.0（`ea8f408`。Kit の段階 6F-8。0.9.0 からの差は `plugin/PresetRevision.h` と `CheebowAudioKit::juce_preset_rules` の追加だけ）。その前: 0.9.0（Kit の段階 6F-6。0.8.0 からの差は `plugin/CheckedParameter.h` と `CheebowAudioKit::juce_parameters` の追加だけ）。その前: 0.8.0（Kit の段階 6F-3。0.7.0 からの差は、厳密な数値の解析 `StrictNumberText` の追加だけ。0.4.0 からの Core の変更は、FXtend が使わない `NumberText`・`ValueText` と `StrictNumberText` の追加。0.5.0 以降の共通 UI `juce/` は、下の「共通 UI」のとおり使う）。
 

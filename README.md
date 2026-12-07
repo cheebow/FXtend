@@ -79,9 +79,39 @@ DAW を止めたままピアノロールでノートを動かすと、そのた�
 
 ここから下は、ソースコードを触る方向けです。
 
-## ビルド
+## ソースからビルドする
 
-Xcode と CMake 3.25 以降が必要です。JUCE 9、Rubber Band、Catch2、[CheebowAudioKit SDK](https://github.com/cheebow/CheebowAudioKit-SDK)（ファイルの安全な保存とフォルダーのロック、JSON の数値の検査）は、最初の `cmake` のときに自動でダウンロードされます。SDK は `CMakeLists.txt` で固定したコミットを取得し、中身を確かめます。
+公開されているリポジトリーだけでビルドできます。作者の非公開のリポジトリーや、手元の環境は要りません。
+
+**必要なもの**: macOS と Xcode（Command Line Tools を含む。できるプラグインは macOS 12 以降が対象です）、CMake 3.25 以降、Git、ネットワーク接続（最初の構成で依存を取得します）。確かめた環境は、macOS 26.7.3・Xcode 27.2・CMake 4.4.5（Apple Silicon）と、GitHub Actions の `macos-latest` です。
+
+```sh
+git clone https://github.com/cheebow/FXtend.git
+cd FXtend
+cmake -S . -B build/out -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF
+cmake --build build/out --parallel
+ctest --test-dir build/out --output-on-failure
+```
+
+- `-DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF` は、ビルドしたプラグインを `~/Library/Audio/Plug-Ins` へ自動でコピーしないための指定です（付けないとコピーされます）。オプションは 1 つずつ別の引数で渡してください。
+- できるもの（`build/out/FXtend_artefacts/Release/` の下）: `VST3/FXtend.vst3`、`AU/FXtend.component`、`Standalone/FXtend.app`。DAW で使うときは、VST3 と AU を自分で `~/Library/Audio/Plug-Ins/VST3`・`~/Library/Audio/Plug-Ins/Components` へコピーします。
+
+**依存**（構成のときに自動で取得します。このリポジトリーには入っていません）
+
+| 依存 | 固定している版 | ライセンス |
+|---|---|---|
+| [JUCE](https://github.com/juce-framework/JUCE) | 9.0.5（タグ） | AGPLv3（JUCE のデュアルライセンスのうち） |
+| [Rubber Band Library](https://github.com/breakfastquay/rubberband) | v4.0.0（タグ） | GPL v2 以降 |
+| [CheebowAudioKit-Shared](https://github.com/cheebow/CheebowAudioKit-Shared) | `CMakeLists.txt` の `FXTEND_KIT_SDK_COMMIT` の完全なコミット SHA（版は `FXTEND_KIT_SDK_VERSION`）。取得した中身を、同梱の `SDK-MANIFEST.json` と照合します | AGPL-3.0-or-later |
+| [Catch2](https://github.com/catchorg/Catch2) | v3.16.1（タグ）。テストだけに使い、プラグインには入りません | Boost Software License 1.0 |
+
+CheebowAudioKit-Shared は、CHEEBOW のプラグインシリーズの共有ライブラリーです（旧名 CheebowAudioKit-SDK。前の URL は新しい URL へ転送されます）。ライセンスは [`LICENSE`](LICENSE)、使っているソフトウェアの表記は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) にあります。
+
+## 開発用のビルド（Xcode）
+
+下の手順は、ビルドの後にプラグインを `~/Library/Audio/Plug-Ins` へコピーします。コピーしないビルドは、上の「ソースからビルドする」です。
+
+Xcode と CMake 3.25 以降が必要です。JUCE 9、Rubber Band、Catch2、[CheebowAudioKit-Shared](https://github.com/cheebow/CheebowAudioKit-Shared)（CHEEBOW のプラグインシリーズの共有ライブラリー）は、最初の `cmake` のときに自動でダウンロードされます。CheebowAudioKit-Shared は `CMakeLists.txt` で固定したコミットを取得し、中身を確かめます。
 
 ```sh
 cmake -B build -G Xcode
@@ -168,8 +198,8 @@ FXtend は、GNU Affero General Public License v3.0（[`LICENSE`](LICENSE)）で
 
 - [JUCE](https://juce.com) 9 を、AGPLv3 の条件で使っています。
 - [Rubber Band Library](https://breakfastquay.com/rubberband/) を、GPL（v2 以降）の条件で使っています。
-- [CheebowAudioKit SDK](https://github.com/cheebow/CheebowAudioKit-SDK)（作者の共通部品）を、AGPLv3 以降の条件で使っています。
+- [CheebowAudioKit-Shared](https://github.com/cheebow/CheebowAudioKit-Shared)（CHEEBOW のプラグインシリーズの共有ライブラリー。旧名 CheebowAudioKit-SDK）を、AGPLv3 以降の条件で使っています。
 
-どちらもビルドのときにダウンロードされるもので、このリポジトリには入っていません。インストーラに入れている表記は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) にあります。
+どれもビルドのときにダウンロードされるもので、このリポジトリには入っていません。インストーラに入れている表記は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) にあります。
 
 「FXtend」という名前について、正式な商標調査はしていません。ウェブ検索で、同じ名前の音楽ソフトが見つからないことを確かめただけです。
