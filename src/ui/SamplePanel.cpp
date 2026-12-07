@@ -3,6 +3,8 @@
 
 #include <cheebow/audio/ui/Popups.h>
 
+#include <utility>
+
 using namespace fxtend;
 
 namespace fxui
@@ -46,10 +48,21 @@ namespace
 
 //==============================================================================
 
+SamplePanel::Thumbnail::~Thumbnail()
+{
+    endDrag();          // closed during a drag: the host must not be left with a gesture that never ends
+}
+
+void SamplePanel::Thumbnail::endDrag()
+{
+    if (std::exchange (dragging, false) && attachment != nullptr)
+        attachment->endGesture();
+}
+
 void SamplePanel::Thumbnail::setAnchorParameter (juce::RangedAudioParameter* parameter)
 {
+    endDrag();          // a drag on the slot shown before ends there; it goes no further
     attachment.reset();
-    dragging = false;
     anchor = 1.0f;
 
     if (parameter != nullptr)
@@ -170,11 +183,7 @@ void SamplePanel::Thumbnail::mouseDrag (const juce::MouseEvent& event)
 
 void SamplePanel::Thumbnail::mouseUp (const juce::MouseEvent&)
 {
-    if (dragging)
-    {
-        dragging = false;
-        attachment->endGesture();
-    }
+    endDrag();
 }
 
 void SamplePanel::Thumbnail::mouseDoubleClick (const juce::MouseEvent&)

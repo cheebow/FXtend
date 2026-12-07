@@ -6,6 +6,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <thread>
+
 using namespace fxtend;
 using namespace fxtest;
 
@@ -695,4 +697,70 @@ TEST_CASE ("Anchor: the head cut counts up to the anchor, the host hears of the 
         REQUIRE (original.lastAudible > 90000 + 28800 - 200);               // 0.6 s after the bar line
         REQUIRE (reopened.left == original.left);
     }
+}
+
+TEST_CASE ("Anchor: the tail the host is told about is current at once, without the timer", "[samplefile][plugin][anchor][tail]")
+{
+    // Hosts ask for the tail whenever they like: right after a change in the editor or by automation, right after a
+    // project or preset is restored, and when an offline render starts. None of that waits for the processor's timer
+    // (it never runs here: no message loop), so the answer must not depend on it.
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    FakePlayHead playHead;
+
+    const auto file = storage.root.getChildFile ("reverse cymbal.wav");
+    writeSineFile (file, 3.0, 440.0);
+    REQUIRE (processor.loadSample (0, file).wasOk());
+
+    const auto anchorId = ParamIDs::sampleLayer (0, sampleField ("anchor"));
+    const auto pitchId = ParamIDs::sampleLayer (0, sampleField ("pitch"));
+    const auto tail = [&processor] { return static_cast<juce::AudioProcessor&> (processor).getTailLengthSeconds(); };
+
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("mode")), (float) (int) SampleMode::oneShot);
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("align")), 1.0f);
+    setParameter (processor, ParamIDs::lengthValue, 1.0f);              // 1 bar at 128 BPM = 1.875 s
+    REQUIRE (tail() == 0.0);                                            // no anchor: nothing after the Body End
+
+    setParameter (processor, anchorId, 0.8f);                           // as the editor or the host sets it
+    REQUIRE (tail() == Catch::Approx (0.6).margin (0.001));
+    setParameter (processor, pitchId, 12.0f);
+    REQUIRE (tail() == Catch::Approx (0.3).margin (0.001));
+    setParameter (processor, pitchId, 0.0f);
+    REQUIRE (tail() == Catch::Approx (0.6).margin (0.001));
+
+    // Automation, from another thread.
+    std::thread ([&processor, &anchorId]
+    {
+        auto* parameter = processor.getParameters().getParameter (anchorId);
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (0.5f));
+    }).join();
+    REQUIRE (tail() == Catch::Approx (1.5).margin (0.001));
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("on")), 0.0f);
+    REQUIRE (tail() == 0.0);
+    setParameter (processor, ParamIDs::sampleLayer (0, sampleField ("on")), 1.0f);
+    setParameter (processor, anchorId, 0.8f);
+
+    // A project restored over the same sample (its slot is not loaded again): the anchor of the project counts at once.
+    juce::MemoryBlock project;
+    processor.getStateInformation (project);
+    setParameter (processor, anchorId, 1.0f);
+    REQUIRE (tail() == 0.0);
+    processor.setStateInformation (project.getData(), (int) project.getSize());
+    REQUIRE (processor.takeStateRejection().isEmpty());
+    REQUIRE (tail() == Catch::Approx (0.6).margin (0.001));
+
+    // An offline render of a project just opened: asked before the first block, and what it plays agrees with it.
+    FXtendAudioProcessor opened (storage.root);
+    opened.setStateInformation (project.getData(), (int) project.getSize());
+    opened.setNonRealtime (true);
+    opened.setPlayConfigDetails (0, 2, 48000.0, 512);
+    opened.prepareToPlay (48000.0, 512);
+    const double told = static_cast<juce::AudioProcessor&> (opened).getTailLengthSeconds();
+    REQUIRE (told == Catch::Approx (0.6).margin (0.001));
+
+    const auto played = playNote (opened, playHead, 512, 3 * 48000);
+    const auto barLine = 90000;                                         // 1.875 s at 48 kHz
+    REQUIRE (played.lastAudible > barLine + (long long) (told * 48000.0) - 512);
+    REQUIRE (played.lastAudible <= barLine + (long long) (told * 48000.0) + 512);
 }

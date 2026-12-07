@@ -271,7 +271,10 @@ private:
     std::unique_ptr<ExportWorker> exportWorker;
     std::atomic<int> sampleRevision { 0 };
     std::atomic<double> stretchBpm { 120.0 };
-    std::atomic<double> afterBodySeconds { 0.0 };      // see getTailLengthSeconds()
+    // The length of each slot's audio, for getTailLengthSeconds(): written under
+    // slotMutex when a sample is put in place, read from any thread without it.
+    struct SampleLength { std::atomic<double> frames { 0.0 }, sampleRate { 0.0 }; };
+    std::array<SampleLength, fxtend::numSampleLayers> sampleLengths;
     std::atomic<int> stretchTimeSigNumerator { 4 }, stretchTimeSigDenominator { 4 };
 
     fxtend::Patch audioPatch;

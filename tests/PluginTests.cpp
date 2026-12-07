@@ -526,6 +526,77 @@ TEST_CASE ("Anchor in the editor: Peak sets it and switches to One-shot, Align E
     anchorParameter->removeListener (&gestures);
 }
 
+TEST_CASE ("Anchor in the editor: every gesture the thumbnail begins is ended, whatever happens during the drag", "[plugin][anchor][ui]")
+{
+    // A host that saw a gesture begin and never end keeps the parameter "touched" (in Touch or Latch automation it goes
+    // on writing). The drag may outlive what it was attached to: the slot shown changes, or the editor is closed.
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    processor.prepareToPlay (48000.0, 512);
+
+    writeSwellFile (storage.root.getChildFile ("Reverse Cymbal.wav"), 2.0, 1.2);
+    writeSwellFile (storage.root.getChildFile ("Hit.wav"), 1.0, 0.5);
+    REQUIRE (processor.loadSample (0, storage.root.getChildFile ("Reverse Cymbal.wav")).wasOk());
+    REQUIRE (processor.loadSample (1, storage.root.getChildFile ("Hit.wav")).wasOk());
+
+    auto editor = std::unique_ptr<juce::AudioProcessorEditor> (processor.createEditor());
+    REQUIRE (editor != nullptr);
+    auto* thumbnail = findThumbnail (*editor);
+    REQUIRE (thumbnail != nullptr);
+    const auto width = (float) thumbnail->getWidth();
+
+    auto* first = processor.getParameters().getParameter ("p1_anchor");
+    auto* second = processor.getParameters().getParameter ("p2_anchor");
+    REQUIRE (first != nullptr);
+    REQUIRE (second != nullptr);
+    GestureCounter onFirst, onSecond;
+    first->addListener (&onFirst);
+    second->addListener (&onSecond);
+
+    SECTION ("The editor is closed during a drag")
+    {
+        thumbnail->mouseDown (mouseAt (*thumbnail, 0.25f * width, {}, 0.25f * width));
+        thumbnail->mouseDrag (mouseAt (*thumbnail, 0.5f * width, {}, 0.25f * width));
+        REQUIRE (onFirst.begun == 1);
+        editor.reset();
+        REQUIRE (onFirst.ended == 1);
+    }
+
+    SECTION ("Another slot is shown during a drag: the gesture ends on the slot it began on, and the drag goes no further")
+    {
+        thumbnail->mouseDown (mouseAt (*thumbnail, 0.25f * width, {}, 0.25f * width));
+        auto* hit = findButton (*editor, "Hit.wav");
+        REQUIRE (hit != nullptr);
+        hit->onClick();
+        REQUIRE (onFirst.begun == 1);
+        REQUIRE (onFirst.ended == 1);
+
+        const auto secondBefore = second->getValue();
+        thumbnail->mouseDrag (mouseAt (*thumbnail, 0.75f * width, {}, 0.25f * width));
+        thumbnail->mouseUp (mouseAt (*thumbnail, 0.75f * width, {}, 0.25f * width));
+        REQUIRE (second->getValue() == secondBefore);
+        REQUIRE (onSecond.begun == 0);
+        REQUIRE (onSecond.ended == 0);
+        REQUIRE (onFirst.ended == 1);
+    }
+
+    SECTION ("A double-click, with the events in the order JUCE sends them: no anchor, every gesture ended")
+    {
+        thumbnail->mouseDown (mouseAt (*thumbnail, 0.3f * width, {}, 0.3f * width));
+        thumbnail->mouseUp (mouseAt (*thumbnail, 0.3f * width, {}, 0.3f * width));
+        thumbnail->mouseDown (mouseAt (*thumbnail, 0.3f * width, {}, 0.3f * width, 2));
+        thumbnail->mouseUp (mouseAt (*thumbnail, 0.3f * width, {}, 0.3f * width, 2));
+        thumbnail->mouseDoubleClick (mouseAt (*thumbnail, 0.3f * width, {}, 0.3f * width, 2));
+        REQUIRE (processor.getCurrentPatch().samples[0].anchor == 1.0f);
+        REQUIRE (onFirst.begun == 3);
+        REQUIRE (onFirst.ended == 3);
+    }
+
+    first->removeListener (&onFirst);
+    second->removeListener (&onSecond);
+}
+
 TEST_CASE ("A type tab asks before it removes loaded samples; without samples it changes at once", "[plugin][ui]")
 {
     juce::ScopedJuceInitialiser_GUI gui;

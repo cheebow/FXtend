@@ -368,13 +368,39 @@ bool FXtendAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
     return output == juce::AudioChannelSet::stereo() || output == juce::AudioChannelSet::mono();
 }
 
+namespace
+{
+    /** What an anchored one-shot plays after the Body End: the part of its trim after the anchor. */
+    double secondsAfterBodyEnd (const SampleLayerParams& params, double frames, double sampleRate) noexcept
+    {
+        if (frames <= 0.0 || sampleRate <= 0.0 || ! params.isEnabled()
+            || params.getMode() != SampleMode::oneShot || ! params.isEndAligned())
+            return 0.0;
+
+        return SampleLayer::splitAtAnchor (params, frames).afterEnd / sampleRate / std::pow (2.0, (double) params.pitch / 12.0);
+    }
+}
+
 double FXtendAudioProcessor::getTailLengthSeconds() const
 {
     // A Natural tail rings on after the body, and so does what an anchored
     // one-shot plays after its anchor; give hosts room to render them.
-    // Hosts ask from any thread, so this reads one parameter and one value
-    // kept up to date by the timer (updateStretchRequests), and nothing else.
-    return (reader.readTailMode() == TailMode::natural ? 8.0 : 0.0) + afterBodySeconds.load();
+    // Hosts ask from any thread, at any moment (right after a change, before
+    // an offline render): this works it out from the parameters as they are
+    // now and the length of each slot's audio, without locks or allocation.
+    Patch patch;
+    EngineSettings settings;
+    reader.read (patch, settings);
+
+    double afterBody = 0.0;
+
+    for (int slot = 0; slot < numSampleLayers; ++slot)
+    {
+        const auto& length = sampleLengths[(size_t) slot];
+        afterBody = juce::jmax (afterBody, secondsAfterBodyEnd (patch.samples[(size_t) slot], length.frames.load(), length.sampleRate.load()));
+    }
+
+    return (patch.tailMode == TailMode::natural ? 8.0 : 0.0) + afterBody;
 }
 
 TransportState FXtendAudioProcessor::readTransport() const
@@ -1019,6 +1045,9 @@ void FXtendAudioProcessor::installSample (int slot, const SampleRef& ref, Sample
         target.wantedJob = {};
         publishSources();
 
+        sampleLengths[(size_t) slot].frames.store (target.data != nullptr ? (double) target.data->getNumFrames() : 0.0);
+        sampleLengths[(size_t) slot].sampleRate.store (target.data != nullptr ? target.data->sampleRate : 0.0);
+
         // Under the lock, so that a request made for this slot by another
         // thread at the same moment cannot be undone by this cancel.
         stretchWorker->cancel (slot);
@@ -1162,8 +1191,6 @@ void FXtendAudioProcessor::updateStretchRequests()
     const TimeSignature signature { stretchTimeSigNumerator.load(), stretchTimeSigDenominator.load() };
     const double bodySeconds = FxEngine::lengthInQuarterNotes (settings.lengthUnit, settings.lengthValue, signature) * 60.0 / bpm;
 
-    double afterBody = 0.0;         // the longest part of an anchored one-shot after the Body End
-
     for (int slot = 0; slot < numSampleLayers; ++slot)
     {
         const auto& params = patch.samples[(size_t) slot];
@@ -1179,8 +1206,8 @@ void FXtendAudioProcessor::updateStretchRequests()
 
             // An End-aligned one-shot longer than its part of the body loses
             // its start: what comes before its anchor (without an anchor, the
-            // whole trim) is longer than the layer. What comes after the
-            // anchor plays on past the Body End.
+            // whole trim) is longer than the layer. (What comes after the
+            // anchor plays on past the Body End: see getTailLengthSeconds.)
             double headCut = 0.0;
 
             if (target.data != nullptr && target.data->sampleRate > 0.0
@@ -1190,9 +1217,6 @@ void FXtendAudioProcessor::updateStretchRequests()
                 const double secondsPerFrame = 1.0 / target.data->sampleRate / std::pow (2.0, (double) params.pitch / 12.0);
                 const double layerSeconds = bodySeconds * juce::jmax (0.0, (double) juce::jlimit (0.0f, 1.0f, params.end) - (double) juce::jlimit (0.0f, 1.0f, params.start));
                 headCut = juce::jmax (0.0, split.beforeEnd * secondsPerFrame - layerSeconds);
-
-                if (params.isEnabled())
-                    afterBody = juce::jmax (afterBody, split.afterEnd * secondsPerFrame);
             }
 
             // Shown to the nearest millisecond: no need to refresh the editor for less.
@@ -1232,7 +1256,6 @@ void FXtendAudioProcessor::updateStretchRequests()
             ++sampleRevision;
     }
 
-    afterBodySeconds.store (afterBody);
 }
 
 void FXtendAudioProcessor::stretchFinished (int slot, const StretchJob& job, SampleData::Ptr result)

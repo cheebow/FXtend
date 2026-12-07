@@ -79,7 +79,10 @@ private:
         void mouseDoubleClick (const juce::MouseEvent&) override;
         void mouseMove (const juce::MouseEvent&) override;
 
+        ~Thumbnail() override;
+
     private:
+        void endDrag();
         float positionAt (float x) const noexcept;
         float xOf (float position) const noexcept;
 
