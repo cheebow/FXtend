@@ -5,8 +5,6 @@
 #include "../SafeFile.h"
 #include "../Storage.h"
 
-#include <juce_cryptography/juce_cryptography.h>
-
 #include <cstdio>
 
 namespace fxtend
