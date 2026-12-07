@@ -67,7 +67,7 @@ FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**
 - CTest `fxtend_no_test_hooks`: プラグインのバイナリーに注入口がないこと（テストのプログラムには入っていることが対照）。
 - CI: `.github/workflows/build.yml`（構成・自動コピーの確認・ビルド・CTest・構成の検査）。
 - JUCE は 9.0.6 の完全なコミット（`654bdbc7a9db0dae90849b44abe91f339e9f0768`。CheebowAudioKit とほかの 3 製品と同じ）のアーカイブを取得し、SHA-256 を照合する。手元の JUCE（`-DFETCHCONTENT_SOURCE_DIR_JUCE`）を使うときも、版（Git の作業ツリーならコミットも）が違えば構成が止まる。JUCE のソースは変えない。
-- Rubber Band、Catch2 は、これまでどおりタグで取得している（Kit の LEGACY-015。段階 6H で扱う）。
+- Rubber Band（4.0.0、コミット `1d95888bec3ae0a17c0c4af791810d5a63f6bc35`）と Catch2（3.16.1、コミット `08092139210881f01a34e60c5f2fd6afa0ea4024`）も、タグが指していた完全なコミットのアーカイブを取得し、SHA-256 を照合する（版は変えていない。Kit の段階 6H の H-6。LEGACY-015 は解消）。版を変えるときは、`CMakeLists.txt` の版・コミット・アーカイブの SHA-256 と、README の依存の表をいっしょに直す（手順は `CheebowAudioKit/docs/DEPENDENCY_UPDATE.md`）。
 
 ## 独立コードレビュー 1 への対応（Kit の段階 6H-R、2026-12-07）
 

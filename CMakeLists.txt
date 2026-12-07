@@ -94,10 +94,14 @@ endif()
 
 # Rubber Band (GPL) does the pitch-preserving time stretch. It has no CMake
 # build of its own; its single-file build is all that is needed here.
+# Pinned to the full commit that the tag v4.0.0 points at (checked against the SHA-256 of its archive).
+set(FXTEND_RUBBERBAND_VERSION "4.0.0")
+set(FXTEND_RUBBERBAND_COMMIT "1d95888bec3ae0a17c0c4af791810d5a63f6bc35")
+set(FXTEND_RUBBERBAND_ARCHIVE_SHA256 "0d6fe8fcc54d8e0b7da1a67ebdb0129dd62f983ecbfb66650c65f977d46fe20f")
 FetchContent_Declare(rubberband
-    GIT_REPOSITORY https://github.com/breakfastquay/rubberband.git
-    GIT_TAG v4.0.0
-    GIT_SHALLOW TRUE)
+    URL "https://github.com/breakfastquay/rubberband/archive/${FXTEND_RUBBERBAND_COMMIT}.tar.gz"
+    URL_HASH "SHA256=${FXTEND_RUBBERBAND_ARCHIVE_SHA256}"
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(rubberband)
 
 add_library(rubberband STATIC ${rubberband_SOURCE_DIR}/single/RubberBandSingle.cpp)
@@ -283,10 +287,14 @@ target_link_libraries(FXtend
 # Tests
 # ---------------------------------------------------------------------------
 if(FXTEND_BUILD_TESTS)
+    # Pinned to the full commit that the tag v3.16.1 points at (checked against the SHA-256 of its archive).
+    set(FXTEND_CATCH2_VERSION "3.16.1")
+    set(FXTEND_CATCH2_COMMIT "08092139210881f01a34e60c5f2fd6afa0ea4024")
+    set(FXTEND_CATCH2_ARCHIVE_SHA256 "c66daf9f31712f673ebdffb074c90b5d7e61ea50adc6a1d2db95e798af027940")
     FetchContent_Declare(Catch2
-        GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-        GIT_TAG v3.16.1
-        GIT_SHALLOW TRUE)
+        URL "https://github.com/catchorg/Catch2/archive/${FXTEND_CATCH2_COMMIT}.tar.gz"
+        URL_HASH "SHA256=${FXTEND_CATCH2_ARCHIVE_SHA256}"
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(Catch2)
 
     # The tests link the plugin's shared code, so they exercise exactly what
