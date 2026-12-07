@@ -89,3 +89,9 @@ JUCE を 9.0.5（タグ）から 9.0.6（コミット `654bdbc7a9db0dae90849b44a
 - **X-1 は変わらない**: 9.0.6 の AU のラッパーも `nonParameterStateChanged` を見ない。既知の制限のまま。
 - これで、CheebowAudioKit（開発リポジトリー）を手元で使う構成（`-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT`）ができるようになった（Kit は JUCE 9.0.6 を求める）。
 
+## 製品のフォルダーからの開発・リリースの手順と、版 0.1.5（Kit D-083、2026-12-07）
+
+- (1) **AI のセッションへの指示を `AGENTS.md` にまとめた**（Codex が読む。`CLAUDE.md` は `@AGENTS.md` で取り込むだけ）。製品と共通基盤の役割、日常の開発、検証の深さ、互換性、承認が要る操作、リリースの流れ、公開リポジトリーへの注意と、これまでの `CLAUDE.md` の製品の決まり（ビルドと検証の安全など）。
+- (2) **保守者の入口 `scripts/kit.sh`**: 開発リポジトリー（`CHEEBOW_KIT_DIR`、なければ隣の `../CheebowAudioKit`）を見つけて、検証・PluginLab・リリースの道具へ渡すだけ。絶対パスを書かない。Kit がなければ理由を出して止まる（このリポジトリーのビルドとテストは Kit を必要としない）。
+- (3) 版を 0.1.5 にした（`CMakeLists.txt`。README と製品ページの版の表記は公開の後）。音、パラメーター、状態、保存形式は変わらない。
+- (4) **Align End のプロジェクトの往復のテスト**（`tests/SampleFileTests.cpp`「Align End: …」の節「A project keeps the setting」）: ホストの状態（`getStateInformation` → 別のインスタンスの `setStateInformation`）で End とサンプルが戻り、同じ長さの頭を切り、保存し直した状態が元とバイト単位で同じで、1 音の書き出しがサンプル単位で同じ。これまでは、Align End の DSP（`tests/SampleTests.cpp`）、プリセット（同じテストの前半）、古いプロジェクト（`tests/StateSafetyTests.cpp`）を確かめていた。PluginLab は、サンプルを読み込めない隔離の中で動くので、Align End の音は製品のテストで確かめ、PluginLab では、Align の 4 つのパラメーターの追加のほかに状態と音が変わらないこと（公開版 0.1.4 との比較）を確かめる。

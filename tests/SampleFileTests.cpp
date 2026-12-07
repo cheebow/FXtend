@@ -560,4 +560,41 @@ TEST_CASE ("Align End: the editor is told how much of a too-long sample is cut, 
         REQUIRE (PresetSerializer::fromJson (withoutAlign, old).wasOk());
         REQUIRE_FALSE (old.patch.samples[0].isEndAligned());
     }
+
+    SECTION ("A project keeps the setting: the host state restores End, cuts the same head and plays the same")
+    {
+        setParameter (processor, ParamIDs::lengthValue, 1.0f);          // back to 1 bar: End cuts the head again
+        processor.updateStretchRequests();
+        REQUIRE (processor.getSampleInfo (0).headCutSeconds == Catch::Approx (3.0 - 1.875).margin (0.001));
+
+        juce::MemoryBlock project;
+        processor.getStateInformation (project);
+
+        FXtendAudioProcessor restored (storage.root);
+        restored.setStateInformation (project.getData(), (int) project.getSize());
+        REQUIRE (restored.takeStateRejection().isEmpty());
+        REQUIRE (restored.getSampleInfo (0).loaded);
+
+        for (size_t slot = 0; slot < (size_t) numSampleLayers; ++slot)
+            REQUIRE (restored.getCurrentPatch().samples[slot].isEndAligned() == processor.getCurrentPatch().samples[slot].isEndAligned());
+
+        REQUIRE (restored.getCurrentPatch().samples[0].isEndAligned());
+
+        // Saved again, the restored instance gives back exactly the project it was given.
+        juce::MemoryBlock again;
+        restored.getStateInformation (again);
+        REQUIRE (again == project);
+
+        // It sees the tempo and cuts the same head; a bounce of one note is the same, sample for sample.
+        playNote (restored, playHead, 512, 4096, 48000.0, false);
+        restored.updateStretchRequests();
+        REQUIRE (restored.getSampleInfo (0).headCutSeconds == Catch::Approx (3.0 - 1.875).margin (0.001));
+
+        processor.setNonRealtime (true);
+        restored.setNonRealtime (true);
+        const auto original = playNote (processor, playHead, 512, 2 * 48000);
+        const auto reopened = playNote (restored, playHead, 512, 2 * 48000);
+        REQUIRE (original.lastAudible > 0);
+        REQUIRE (reopened.left == original.left);
+    }
 }
