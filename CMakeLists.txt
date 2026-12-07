@@ -30,9 +30,9 @@ option(FXTEND_COPY_PLUGIN_AFTER_BUILD "Development builds only: copy the built p
 # 配布 (-DFXTEND_DISTRIBUTION_BUILD=ON、scripts/package-macos.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、自動コピーなし (FXtend に開発用の識別子はない)。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(FXTEND_KIT_SDK_VERSION "0.13.0")
-set(FXTEND_KIT_SDK_COMMIT "e2b208dc9d1d7857a54d88dcc471c0bee55d10cf")
-set(FXTEND_KIT_SOURCE_COMMIT "7da353c3c7123b994c9ae7714f6a701116761957")
+set(FXTEND_KIT_SDK_VERSION "0.14.0")
+set(FXTEND_KIT_SDK_COMMIT "b7641a0e5bcbcd839fa970344f2ecb364b0e15f0")
+set(FXTEND_KIT_SOURCE_COMMIT "1563f91723ba794b161d359cb92977010eaa419a")
 # The public repository was renamed from CheebowAudioKit-SDK to CheebowAudioKit-Shared (2026-12-07); the old URL
 # redirects, history, tags and commit SHAs are the same. The name inside SDK-MANIFEST.json ("CheebowAudioKit-SDK",
 # checked below) identifies the manifest and was not renamed.
@@ -100,15 +100,21 @@ cheebow_product_verify_shared(PREFIX FXTEND DISTRIBUTION_VARIABLE FXTEND_DISTRIB
 set(FXTEND_JUCE_VERSION "9.0.6")
 set(FXTEND_JUCE_COMMIT "654bdbc7a9db0dae90849b44abe91f339e9f0768")
 set(FXTEND_JUCE_ARCHIVE_SHA256 "152ac7a137bf738454ee49309ae969d0ae3abdeef7ebf1fb0c479c1f9ccc39b9")
+# The content hash of that commit (modules, extras/Build, CMakeLists.txt; the same value as in the shared library's
+# cmake/CheebowJuce.cmake). Compared in a distribution build, in a verification build
+# (-DCHEEBOW_VERIFY_DEPENDENCY_CONTENT=ON) and for a local source that is not a Git checkout.
+set(FXTEND_JUCE_TREE_SHA256 "2a6559e25b08315e07b6740c33613bc31edd4c864f2c5b05fa5113c5803b299b")
 cheebow_product_fetch_dependency(NAME JUCE REPOSITORY https://github.com/juce-framework/JUCE VERSION "${FXTEND_JUCE_VERSION}"
-    COMMIT "${FXTEND_JUCE_COMMIT}" SHA256 "${FXTEND_JUCE_ARCHIVE_SHA256}")
+    COMMIT "${FXTEND_JUCE_COMMIT}" SHA256 "${FXTEND_JUCE_ARCHIVE_SHA256}"
+    TREE_SHA256 "${FXTEND_JUCE_TREE_SHA256}" TREE_PATHS modules extras/Build)
 
 # Rubber Band (GPL) does the pitch-preserving time stretch. It has no CMake
 # build of its own; its single-file build is all that is needed here.
 # Pinned to the full commit that the tag v4.0.0 points at (the archive is checked against its SHA-256).
 cheebow_product_fetch_dependency(NAME rubberband REPOSITORY https://github.com/breakfastquay/rubberband
     COMMIT 1d95888bec3ae0a17c0c4af791810d5a63f6bc35
-    SHA256 0d6fe8fcc54d8e0b7da1a67ebdb0129dd62f983ecbfb66650c65f977d46fe20f)
+    SHA256 0d6fe8fcc54d8e0b7da1a67ebdb0129dd62f983ecbfb66650c65f977d46fe20f
+    TREE_SHA256 a20c45a988c79a663104cd3fb911a10071822f59348500005700e63f56ad2382)   # the content hash of every file of that commit
 
 add_library(rubberband STATIC ${rubberband_SOURCE_DIR}/single/RubberBandSingle.cpp)
 target_include_directories(rubberband SYSTEM PUBLIC ${rubberband_SOURCE_DIR})
@@ -124,7 +130,8 @@ endif()
 
 # The shared library itself: Core, and the parts built with this product's JUCE (added above).
 set(CHEEBOW_KIT_WITH_JUCE ON CACHE BOOL "FXtend uses the Kit's Core and its common UI (built with FXtend's JUCE)" FORCE)
-add_subdirectory("${cheebowaudiokit_SOURCE_DIR}" "${cheebowaudiokit_BINARY_DIR}" EXCLUDE_FROM_ALL)
+# Built inside this build folder (never in a folder shared with another build folder).
+add_subdirectory("${cheebowaudiokit_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/_deps/cheebowaudiokit-build" EXCLUDE_FROM_ALL)
 
 
 # ---------------------------------------------------------------------------
@@ -214,7 +221,8 @@ if(FXTEND_BUILD_TESTS)
     # Pinned to the full commit that the tag v3.16.1 points at (the archive is checked against its SHA-256).
     cheebow_product_fetch_dependency(NAME Catch2 REPOSITORY https://github.com/catchorg/Catch2 VERSION 3.16.1
         COMMIT 08092139210881f01a34e60c5f2fd6afa0ea4024
-        SHA256 c66daf9f31712f673ebdffb074c90b5d7e61ea50adc6a1d2db95e798af027940)
+        SHA256 c66daf9f31712f673ebdffb074c90b5d7e61ea50adc6a1d2db95e798af027940
+        TREE_SHA256 1b6d93a0a7872ec2ef33957e7eaac5912db40ab03754591c14aefa1beabe10f3)   # the content hash of every file of that commit
 
     # The tests link the plugin's shared code, so they exercise exactly what
     # ships: the engine on its own and the AudioProcessor/editor on top of it.
