@@ -225,7 +225,7 @@ git checkout main && git merge --ff-only maintenance-quality
 
 **行ったこと。**
 
-- ユーザー側に置かれた開発ビルド2つ（`FXtend.vst3`、`FXtend.component`）を、`build-qa/backup-dev-install-20261201/` へ移動しました（Git 管理外。削除はしていません）。
+- ユーザー側に置かれた開発ビルド2つ（`FXtend.vst3`、`FXtend.component`）を、`../CheebowAudioKit/evidence/FXtend/build-qa/backup-dev-install-20261201/` へ移動しました（Git 管理外。削除はしていません）。
 - 公開版をコピーし直すことは、していません。システム側の 0.1.3 が無傷だったので、不要でした。コピーすると、もともと無かった2つ目のインストールを作ることになります。
 
 **復旧後の状態。**

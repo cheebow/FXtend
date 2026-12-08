@@ -89,7 +89,7 @@ ctest: 100% tests passed out of 2（FXtendTests、fxtend_no_test_hooks）
 
 ## 5. ビルドと安全の確認（CLAUDE.md の手順）
 
-- ビルドのフォルダー: `build-qa/align-end`（Git の管理外）。追加検証のあとの整理で消した。ログ（`align-end.configure.log`、`align-end.build*.log`）、CMakeCache の確認、`fxtend-kit-source.txt` は `build-qa/align-end-evidence` に残した（§9）。
+- ビルドのフォルダー: `build-qa/align-end`（Git の管理外）。追加検証のあとの整理で消した。ログ（`align-end.configure.log`、`align-end.build*.log`）、CMakeCache の確認、`fxtend-kit-source.txt` は `../CheebowAudioKit/evidence/FXtend/build-qa/align-end-evidence` に残した（§9）。
 - CMake の引数は配列で渡した。`-DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF -DCMAKE_BUILD_TYPE=Release`。JUCE と Rubber Band は `build-dist/_deps` を参照した。
 - ビルドの前に `CMakeCache.txt` の2行を `grep -qx` で確かめた（どちらも `:BOOL=OFF`）。プラグインのターゲットのビルドの前にも、もう一度確かめた。
 - CheebowAudioKit は SDK から取得した（`fxtend-kit-source.txt` に `kind=sdk`、`head=8bfd0c8…`）。
@@ -124,7 +124,7 @@ ctest: 100% tests passed out of 2（FXtendTests、fxtend_no_test_hooks）
 | CheebowAudioKit | SDK 0.8.0、`8bfd0c8`（`kind=sdk`）。SDK とコアは変えていない |
 | ビルドの条件 | CMake の引数は配列。`FXTEND_COPY_PLUGIN_AFTER_BUILD:BOOL=OFF`、`JUCE_COPY_PLUGIN_AFTER_BUILD:BOOL=OFF` を `grep -qx` で確かめてからビルド。生成された Makefile にプラグインのコピーの手順がないことも確かめた |
 | 実行の隔離 | PluginLab・pluginval・UI のプローブは `sandbox-exec`（ネットワークと作業フォルダーの外への書き込みを禁止。HOME と TMPDIR は空のフォルダー）で実行 |
-| 証跡 | `CheebowAudioKit/build/fxalign/evidence`（Git の外）。FXtend 側のビルドのログは `build-qa/align-end-evidence` |
+| 証跡 | `CheebowAudioKit/evidence/fxalign/evidence`（Git の外）。FXtend 側のビルドのログは `../CheebowAudioKit/evidence/FXtend/build-qa/align-end-evidence` |
 
 ### 8.1 ホストのパラメーター（PluginLab inspect）
 
@@ -238,7 +238,7 @@ Align は FXtend 固有の機能として扱い、CheebowAudioKit のコアと S
 
 再現の材料として残したもの: シナリオ（`fxalign/fscen`。`fxtend-align-capture.json`、`fxtend-align-to-old.json` を含む）、比較の道具（`compare_align.py`、`compare_align_old.py`、`compare_params_align.py`、`filter_run.py`）、プローブのソース（`harness/`）、実行の手順（`plab.sh`、`plab2.sh`、`fenv.sh`、`fbuild.sh`、`sandboxed.sh`）、ビルドの引数と CMakeCache の確認、`report.json` と保存された状態。
 
-整理したもの（Kit の `docs/VERIFICATION_EVIDENCE.md` の方針に従う）: 2 つのビルドフォルダー（約 390 MB）、ソースの写し、展開した公開版の pkg、PluginLab の WAV 316 本（`report.json` の SHA-256 で代える）、一時の HOME と TMPDIR、Align を取り除いた結果の写し（`filter_run.py` で作り直せる）、FXtend の `build-qa/align-end`（ログとキャッシュの確認は `build-qa/align-end-evidence` に残した）。
+整理したもの（Kit の `docs/VERIFICATION_EVIDENCE.md` の方針に従う）: 2 つのビルドフォルダー（約 390 MB）、ソースの写し、展開した公開版の pkg、PluginLab の WAV 316 本（`report.json` の SHA-256 で代える）、一時の HOME と TMPDIR、Align を取り除いた結果の写し（`filter_run.py` で作り直せる）、FXtend の `build-qa/align-end`（ログとキャッシュの確認は `../CheebowAudioKit/evidence/FXtend/build-qa/align-end-evidence` に残した）。
 
 ## 10. 統合
 

@@ -82,7 +82,7 @@
 
 ### 実ディスクでの確認（今回追加）
 
-exFAT と FAT32 のディスクイメージを作り、OS の API と製品のコードの両方を動かしました（macOS 26.7.3。手順は `build-qa/evidence/review/probe.c`、`probe2.c`）。
+exFAT と FAT32 のディスクイメージを作り、OS の API と製品のコードの両方を動かしました（macOS 26.7.3。手順は `../CheebowAudioKit/evidence/FXtend/build-qa/evidence/review/probe.c`、`probe2.c`）。
 
 | | APFS | FAT32 | exFAT |
 |---|---|---|---|
@@ -153,7 +153,7 @@ exFAT と FAT32 のディスクイメージを作り、OS の API と製品の�
 
 最大の差は、「ブーストつきのリミッターを使う音色」のあとに「リミッターを切ってゲインを上げた状態」を復元した場合です。復元直後の最初の発音が、短い間、本来より大きく鳴ります。ファクトリープリセットのままでは 0.087 程度ですが、利用者が作った音色では、はっきり聞こえる大きさになり得ます。今回対応する、という方針は妥当です。
 
-実験の差分は `build-qa/evidence/review/u1-experiment-src.diff` と `u1-experiment-test.diff` にあります（製品には入れていません）。
+実験の差分は `../CheebowAudioKit/evidence/FXtend/build-qa/evidence/review/u1-experiment-src.diff` と `u1-experiment-test.diff` にあります（製品には入れていません）。
 
 ### 推奨する修正（必要最小限）
 

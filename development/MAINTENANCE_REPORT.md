@@ -232,7 +232,7 @@
 
 ### 基準との比較
 
-修正前（基準コミット）と修正後のそれぞれのビルドで同じ出力を作り、比べました。証跡は `build-qa/evidence/base/` と `build-qa/evidence/fix/` です。出力を作るテストは `tests/BaselineDumpTests.cpp`（`[.baseline]`）で、今後も使えます。
+修正前（基準コミット）と修正後のそれぞれのビルドで同じ出力を作り、比べました。証跡は `../CheebowAudioKit/evidence/FXtend/build-qa/evidence/base/` と `../CheebowAudioKit/evidence/FXtend/build-qa/evidence/fix/` です。出力を作るテストは `tests/BaselineDumpTests.cpp`（`[.baseline]`）で、今後も使えます。
 
 | 比較したもの | 内容 | 結果 |
 |---|---|---|
@@ -261,7 +261,7 @@ ASan / TSan の下では `malloc_logger` が呼ばれないため、直接の `m
 
 ### 修正を外すと失敗することの確認
 
-作業ツリーの写し（`build-qa/src-mut`）で修正を1か所ずつ外し、対応するテストを実行しました。作業ツリー自体には触っていません。手順は `build-qa/evidence/mutation/mutate.py`、記録は同じ場所の `mutation.log` です。
+作業ツリーの写し（`build-qa/src-mut`）で修正を1か所ずつ外し、対応するテストを実行しました。作業ツリー自体には触っていません。手順は `../CheebowAudioKit/evidence/FXtend/build-qa/evidence/mutation/mutate.py`、記録は同じ場所の `mutation.log` です。
 
 36通りのうち、33通りで対応するテストが失敗しました。残る3通りは、保護が二重になっている箇所で片方だけを外したものです。もう片方が同じ操作を拒否するので、テストは成功したままでした。両方を外すと失敗します。
 

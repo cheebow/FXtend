@@ -29,7 +29,7 @@
 
 ### 修正前の再現
 
-回帰テストを先に書き、修正前のソースでビルドして実行しました（`build-qa/evidence/addendum/tests-before-fix.log`）。
+回帰テストを先に書き、修正前のソースでビルドして実行しました（`../CheebowAudioKit/evidence/FXtend/build-qa/evidence/addendum/tests-before-fix.log`）。
 
 | テスト | 修正前 |
 |---|---|
@@ -99,7 +99,7 @@
 
 全音色のレンダリングとスクリーンショットの比較は、行っていません（DSP、UI、プリセット形式を変えていないため）。TSan も行っていません（並行処理に関わる変更がないため）。
 
-証跡は `build-qa/evidence/addendum/` にあります（Git 管理外）。
+証跡は `../CheebowAudioKit/evidence/FXtend/build-qa/evidence/addendum/` にあります（Git 管理外）。
 
 ### 差分の範囲
 

@@ -128,7 +128,7 @@ FXtend が書くプリセットに、該当する数値はありません（全�
 
 ### 修正を外すと失敗することの確認
 
-作業ツリーの写しの上で、修正を1か所ずつ外しました（`build-qa/evidence/mutation/mutate.py`、記録は `mutation.log`）。
+作業ツリーの写しの上で、修正を1か所ずつ外しました（`../CheebowAudioKit/evidence/FXtend/build-qa/evidence/mutation/mutate.py`、記録は `mutation.log`）。
 
 **レビュー対応分：20通りすべてで、対応するテストが失敗しました。**
 
