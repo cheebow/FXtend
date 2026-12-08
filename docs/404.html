@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- cheebow-site:moved: scripts/cheebow_site.py redirects が作った転送のページ (見つからないパスは新しい製品ページへ) -->
+<title>FXtend — 移転しました</title>
+<script>
+(function () {
+  var base = "/FXtend/", map = {"index.html": "https://cheebow.info/AudioPlugins/fxtend/", "": "https://cheebow.info/AudioPlugins/fxtend/", "en/index.html": "https://cheebow.info/AudioPlugins/fxtend/en/", "en/": "https://cheebow.info/AudioPlugins/fxtend/en/"}, top = "https://cheebow.info/AudioPlugins/fxtend/";
+  var path = location.pathname.indexOf(base) === 0 ? location.pathname.slice(base.length) : "";
+  location.replace((map[path] || top) + location.hash);
+})();
+</script>
+<style>body{margin:0;padding:48px 24px;background:#0d0e17;color:#f4f5fb;font:16px/1.8 "Avenir Next","Hiragino Sans",sans-serif}a{color:#3cd6ff}</style>
+</head>
+<body>
+<p>FXtend の紹介ページは移転しました。<a href="https://cheebow.info/AudioPlugins/fxtend/">https://cheebow.info/AudioPlugins/fxtend/</a></p>
+<p lang="en">The FXtend page has moved to <a href="https://cheebow.info/AudioPlugins/fxtend/">https://cheebow.info/AudioPlugins/fxtend/</a>.</p>
+</body>
+</html>
