@@ -10,7 +10,7 @@
 
 ![FXtend のメイン画面](docs/images/editor.png)
 
-音を聞きたい方、画面をもっと見たい方は [紹介ページ](https://cheebow.info/AudioPlugins/fxtend/)（[English](https://cheebow.info/AudioPlugins/fxtend/en/)）をどうぞ。
+音を聞きたい方、画面をもっと見たい方は [紹介ページ](https://cheebow.info/AudioPlugins/fxtend/)（[English](https://cheebow.info/AudioPlugins/fxtend/en/)）をどうぞ。使い方は [ユーザーガイド](USER_GUIDE.md)（[Web 版](https://cheebow.info/AudioPlugins/fxtend/guide.html)）にあります。
 
 ## インストール
 
