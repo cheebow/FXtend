@@ -1,0 +1,186 @@
+factory presets: 63, first [Impact 01 Deep]
+folder exists before the first save: 0
+a.saveUser Boom -> saved name=[Boom] revision=[bff524a71351b372cfde1d14a25a1305f9933bb51ee2bf222ba22f4bf48ebb3e:Boom.fxpreset] unreadable=0 gone=0 message=[]
+a.saveUser '  Padded  ' -> saved name=[Padded] revision=[08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5:Padded.fxpreset] unreadable=0 gone=0 message=[]
+a.saveUser '' -> failed name=[] revision=[] unreadable=0 gone=0 message=[Please enter a preset name.]
+a.saveUser '   ' -> failed name=[] revision=[] unreadable=0 gone=0 message=[Please enter a preset name.]
+a.saveUser a/b -> failed name=[] revision=[] unreadable=0 gone=0 message=[The name contains characters that cannot be used in a file name.]
+a.saveUser a:b -> failed name=[] revision=[] unreadable=0 gone=0 message=[The name contains characters that cannot be used in a file name.]
+a.saveUser <factory> -> failed name=[] revision=[] unreadable=0 gone=0 message=[A factory preset already has this name.]
+  a lists [Boom] type=1 revision=[bff524a71351b372cfde1d14a25a1305f9933bb51ee2bf222ba22f4bf48ebb3e:Boom.fxpreset]
+  a lists [Padded] type=1 revision=[08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5:Padded.fxpreset]
+  file [.lock] 0 bytes sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  file [Boom.fxpreset] 7880 bytes sha256=bff524a71351b372cfde1d14a25a1305f9933bb51ee2bf222ba22f4bf48ebb3e
+  file [Padded.fxpreset] 7882 bytes sha256=08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5
+b.saveUser Boom -> needsConfirmation name=[Boom] revision=[bff524a71351b372cfde1d14a25a1305f9933bb51ee2bf222ba22f4bf48ebb3e:Boom.fxpreset] unreadable=0 gone=0 message=[]
+b.saveUser Boom confirmed -> saved name=[Boom] revision=[3d20f3611244fb5c6775721c2983f0da3bd4fc77da10f6df3d590d489a6b6a10:Boom.fxpreset] unreadable=0 gone=0 message=[]
+a.saveUser Boom own stale -> needsConfirmation name=[Boom] revision=[3d20f3611244fb5c6775721c2983f0da3bd4fc77da10f6df3d590d489a6b6a10:Boom.fxpreset] unreadable=0 gone=0 message=[]
+a.saveUser Boom confirmed stale -> failed name=[] revision=[] unreadable=0 gone=0 message=["Boom" was changed in another FXtend a moment ago; nothing was saved. Save again to decide.]
+b.saveUser Boom own -> saved name=[Boom] revision=[3725f1f456eb315bb9252d9047829d1882cb674faee2c80b07e5d6986b1253bf:Boom.fxpreset] unreadable=0 gone=0 message=[]
+a.saveUser boom -> needsConfirmation name=[Boom] revision=[3725f1f456eb315bb9252d9047829d1882cb674faee2c80b07e5d6986b1253bf:Boom.fxpreset] unreadable=0 gone=0 message=[]
+a.saveUser boom confirmed -> saved name=[Boom] revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:Boom.fxpreset] unreadable=0 gone=0 message=[]
+  a lists [Boom] type=1 revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:Boom.fxpreset]
+  a lists [Padded] type=1 revision=[08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5:Padded.fxpreset]
+  file [.lock] 0 bytes sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  file [Boom.fxpreset] 7880 bytes sha256=7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa
+  file [Padded.fxpreset] 7882 bytes sha256=08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5
+  b (not refreshed) lists [Boom] type=1 revision=[3725f1f456eb315bb9252d9047829d1882cb674faee2c80b07e5d6986b1253bf:Boom.fxpreset]
+  b (not refreshed) lists [Padded] type=1 revision=[08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5:Padded.fxpreset]
+  file [.lock] 0 bytes sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  file [Boom.fxpreset] 7880 bytes sha256=7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa
+  file [Padded.fxpreset] 7882 bytes sha256=08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5
+a.saveUser Junk (unreadable there) -> needsConfirmation name=[Junk] revision=[ee6b649144f929e1c5672f0223b8d4dfaae86ef2c13873ec4820a7826953b462:Junk.fxpreset] unreadable=1 gone=0 message=[]
+a.saveUser Junk confirmed, changed since -> failed name=[] revision=[] unreadable=0 gone=0 message=["Junk" was changed in another FXtend a moment ago; nothing was saved. Save again to decide.]
+a.saveUser Junk again -> needsConfirmation name=[Junk] revision=[69f69ab1dc61237e5413ac77c23370b8640aaf8741db05e8079be217c6019ca3:Junk.fxpreset] unreadable=1 gone=0 message=[]
+a.saveUser Junk confirmed -> saved name=[Junk] revision=[4554ce9320e25748873c6d7503e6067322fe2e361779c007aebd50e5a1885d35:Junk.fxpreset] unreadable=0 gone=0 message=[]
+  a lists [Boom] type=1 revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:Boom.fxpreset]
+  a lists [Junk] type=1 revision=[4554ce9320e25748873c6d7503e6067322fe2e361779c007aebd50e5a1885d35:Junk.fxpreset]
+  a lists [Padded] type=1 revision=[08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5:Padded.fxpreset]
+  file [.lock] 0 bytes sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  file [Boom.fxpreset] 7880 bytes sha256=7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa
+  file [Junk.fxpreset] 7866 bytes sha256=4554ce9320e25748873c6d7503e6067322fe2e361779c007aebd50e5a1885d35
+  file [Notes.txt] 16 bytes sha256=2c8baf5c154fb23874fdc7b43075329238bd4d13130593155dd2d0a4472dc9db
+  file [Padded.fxpreset] 7882 bytes sha256=08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5
+a.saveUserAsNew Gift -> saved name=[Gift] revision=[8f47ef138de16223f032da5f152eb3d44ed5ef66f41ee6d8284f0ab165fd438e:Gift.fxpreset] unreadable=0 gone=0 message=[]
+b.saveUserAsNew Gift -> saved name=[Gift (imported)] revision=[77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4:Gift (imported).fxpreset] unreadable=0 gone=0 message=[]
+a.saveUserAsNew gift -> saved name=[gift (imported 2)] revision=[6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db:gift (imported 2).fxpreset] unreadable=0 gone=0 message=[]
+a.saveUserAsNew <factory> -> saved name=[Impact 01 Deep (imported)] revision=[b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9:Impact 01 Deep (imported).fxpreset] unreadable=0 gone=0 message=[]
+a.saveUserAsNew a/b -> failed name=[] revision=[] unreadable=0 gone=0 message=[The name contains characters that cannot be used in a file name.]
+a.saveUserAsNew Blocked -> saved name=[Blocked (imported)] revision=[c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f:Blocked (imported).fxpreset] unreadable=0 gone=0 message=[]
+  a lists [Blocked (imported)] type=1 revision=[c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f:Blocked (imported).fxpreset]
+  a lists [Boom] type=1 revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:Boom.fxpreset]
+  a lists [gift (imported 2)] type=1 revision=[6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db:gift (imported 2).fxpreset]
+  a lists [Gift (imported)] type=1 revision=[77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4:Gift (imported).fxpreset]
+  a lists [Gift] type=1 revision=[8f47ef138de16223f032da5f152eb3d44ed5ef66f41ee6d8284f0ab165fd438e:Gift.fxpreset]
+  a lists [Impact 01 Deep (imported)] type=1 revision=[b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9:Impact 01 Deep (imported).fxpreset]
+  a lists [Junk] type=1 revision=[4554ce9320e25748873c6d7503e6067322fe2e361779c007aebd50e5a1885d35:Junk.fxpreset]
+  a lists [Padded] type=1 revision=[08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5:Padded.fxpreset]
+  file [.lock] 0 bytes sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  file [Blocked (imported).fxpreset] 7894 bytes sha256=c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f
+  file [Blocked.fxpreset] 10 bytes sha256=0e365a207a703710e184cb394a9098efd65a5744471613e0dc4d661e97c1da92
+  file [Boom.fxpreset] 7880 bytes sha256=7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa
+  file [Gift (imported).fxpreset] 7891 bytes sha256=77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4
+  file [Gift.fxpreset] 7880 bytes sha256=8f47ef138de16223f032da5f152eb3d44ed5ef66f41ee6d8284f0ab165fd438e
+  file [Impact 01 Deep (imported).fxpreset] 7901 bytes sha256=b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9
+  file [Junk.fxpreset] 7866 bytes sha256=4554ce9320e25748873c6d7503e6067322fe2e361779c007aebd50e5a1885d35
+  file [Notes.txt] 16 bytes sha256=2c8baf5c154fb23874fdc7b43075329238bd4d13130593155dd2d0a4472dc9db
+  file [Padded.fxpreset] 7882 bytes sha256=08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5
+  file [gift (imported 2).fxpreset] 7893 bytes sha256=6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db
+a.load Boom -> ok name=[Boom] mark=0.400 revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:Boom.fxpreset]
+a.load -1 -> failed [No such preset.] revision=[]
+a.load factory 0 -> ok name=[Impact 01 Deep] revision=[]
+b.load Gift (broken since) -> failed [The preset file could not be read: 1:3: error: Expected a property name in double-quotes] revision=[]
+b.load Gift (gone since) -> failed [The preset file is missing: <root>/Presets/Gift.fxpreset] revision=[]
+a.rename Boom -> Bang -> ok revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:Bang.fxpreset]
+b.rename Boom -> Other (gone for b) -> failed ["Boom" was deleted or renamed in another FXtend; nothing was changed.] revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:Bang.fxpreset]
+a.rename Bang -> BANG -> ok revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:BANG.fxpreset]
+a.rename BANG -> Junk (taken) -> failed [A preset with this name already exists.]
+a.rename BANG -> junk (taken, case) -> failed [A preset with this name already exists.]
+a.rename BANG -> Blocked (unreadable there) -> failed [A preset with this name already exists.]
+a.rename BANG -> <factory> -> failed [A factory preset already has this name.]
+a.rename BANG -> '' -> failed [Please enter a preset name.]
+a.rename BANG -> a/b -> failed [The name contains characters that cannot be used in a file name.]
+a.rename BANG -> BANG -> ok revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:BANG.fxpreset]
+a.rename factory 0 -> failed [Factory presets cannot be renamed.]
+a.rename 9999 -> failed [Factory presets cannot be renamed.]
+a.saveUser Junk own -> saved name=[Junk] revision=[b141bf92c465fe3709a0e72501044c71153de820d574080f1eda7a284cd89d70:Junk.fxpreset] unreadable=0 gone=0 message=[]
+b.rename Junk -> Treasure (changed for b) -> failed ["Junk" was changed in another FXtend; it was not renamed. Please try again.]
+  a lists [BANG] type=1 revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:BANG.fxpreset]
+  a lists [Blocked (imported)] type=1 revision=[c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f:Blocked (imported).fxpreset]
+  a lists [gift (imported 2)] type=1 revision=[6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db:gift (imported 2).fxpreset]
+  a lists [Gift (imported)] type=1 revision=[77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4:Gift (imported).fxpreset]
+  a lists [Impact 01 Deep (imported)] type=1 revision=[b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9:Impact 01 Deep (imported).fxpreset]
+  a lists [Junk] type=1 revision=[b141bf92c465fe3709a0e72501044c71153de820d574080f1eda7a284cd89d70:Junk.fxpreset]
+  a lists [Padded] type=1 revision=[08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5:Padded.fxpreset]
+  file [.lock] 0 bytes sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  file [BANG.fxpreset] 7880 bytes sha256=7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa
+  file [Blocked (imported).fxpreset] 7894 bytes sha256=c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f
+  file [Blocked.fxpreset] 10 bytes sha256=0e365a207a703710e184cb394a9098efd65a5744471613e0dc4d661e97c1da92
+  file [Gift (imported).fxpreset] 7891 bytes sha256=77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4
+  file [Impact 01 Deep (imported).fxpreset] 7901 bytes sha256=b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9
+  file [Junk.fxpreset] 7880 bytes sha256=b141bf92c465fe3709a0e72501044c71153de820d574080f1eda7a284cd89d70
+  file [Notes.txt] 16 bytes sha256=2c8baf5c154fb23874fdc7b43075329238bd4d13130593155dd2d0a4472dc9db
+  file [Padded.fxpreset] 7882 bytes sha256=08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5
+  file [gift (imported 2).fxpreset] 7893 bytes sha256=6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db
+  b lists [BANG] type=1 revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:BANG.fxpreset]
+  b lists [Blocked (imported)] type=1 revision=[c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f:Blocked (imported).fxpreset]
+  b lists [gift (imported 2)] type=1 revision=[6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db:gift (imported 2).fxpreset]
+  b lists [Gift (imported)] type=1 revision=[77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4:Gift (imported).fxpreset]
+  b lists [Impact 01 Deep (imported)] type=1 revision=[b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9:Impact 01 Deep (imported).fxpreset]
+  b lists [Junk] type=1 revision=[b141bf92c465fe3709a0e72501044c71153de820d574080f1eda7a284cd89d70:Junk.fxpreset]
+  b lists [Padded] type=1 revision=[08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5:Padded.fxpreset]
+  file [.lock] 0 bytes sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  file [BANG.fxpreset] 7880 bytes sha256=7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa
+  file [Blocked (imported).fxpreset] 7894 bytes sha256=c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f
+  file [Blocked.fxpreset] 10 bytes sha256=0e365a207a703710e184cb394a9098efd65a5744471613e0dc4d661e97c1da92
+  file [Gift (imported).fxpreset] 7891 bytes sha256=77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4
+  file [Impact 01 Deep (imported).fxpreset] 7901 bytes sha256=b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9
+  file [Junk.fxpreset] 7880 bytes sha256=b141bf92c465fe3709a0e72501044c71153de820d574080f1eda7a284cd89d70
+  file [Notes.txt] 16 bytes sha256=2c8baf5c154fb23874fdc7b43075329238bd4d13130593155dd2d0a4472dc9db
+  file [Padded.fxpreset] 7882 bytes sha256=08ccfc3dd76c97eb26322771520397643452c62b77b6ea563aec4e52ab2bdaf5
+  file [gift (imported 2).fxpreset] 7893 bytes sha256=6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db
+a.saveUser Padded own -> saved name=[Padded] revision=[4edf15646ee77b3886a11f08b4b25fa9fb3b7a3f889b0119810990a6e1a415a7:Padded.fxpreset] unreadable=0 gone=0 message=[]
+b.delete Padded (changed for b) -> failed ["Padded" was changed in another FXtend; it was not deleted. Please try again.]
+b.delete Padded -> ok
+a.delete Padded (gone for a) -> failed ["Padded" was already deleted or renamed in another FXtend.]
+a.delete factory 0 -> failed [Factory presets cannot be deleted.]
+a.delete -1 -> failed [Factory presets cannot be deleted.]
+a.saveUser Padded own, deleted -> failed name=[] revision=[] unreadable=0 gone=1 message=["Padded" was deleted or renamed in another FXtend; nothing was saved. Save again to keep it as a new preset.]
+a.saveUser Padded confirmed, deleted -> failed name=[] revision=[] unreadable=0 gone=1 message=["Padded" was deleted or renamed in another FXtend; nothing was saved. Save again to keep it as a new preset.]
+a.delete Junk (cannot be removed) -> failed [The preset could not be deleted.]
+  a lists [BANG] type=1 revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:BANG.fxpreset]
+  a lists [Blocked (imported)] type=1 revision=[c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f:Blocked (imported).fxpreset]
+  a lists [gift (imported 2)] type=1 revision=[6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db:gift (imported 2).fxpreset]
+  a lists [Gift (imported)] type=1 revision=[77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4:Gift (imported).fxpreset]
+  a lists [Impact 01 Deep (imported)] type=1 revision=[b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9:Impact 01 Deep (imported).fxpreset]
+  a lists [Junk] type=1 revision=[b141bf92c465fe3709a0e72501044c71153de820d574080f1eda7a284cd89d70:Junk.fxpreset]
+  file [.lock] 0 bytes sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  file [BANG.fxpreset] 7880 bytes sha256=7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa
+  file [Blocked (imported).fxpreset] 7894 bytes sha256=c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f
+  file [Blocked.fxpreset] 10 bytes sha256=0e365a207a703710e184cb394a9098efd65a5744471613e0dc4d661e97c1da92
+  file [Gift (imported).fxpreset] 7891 bytes sha256=77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4
+  file [Impact 01 Deep (imported).fxpreset] 7901 bytes sha256=b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9
+  file [Junk.fxpreset] 7880 bytes sha256=b141bf92c465fe3709a0e72501044c71153de820d574080f1eda7a284cd89d70
+  file [Notes.txt] 16 bytes sha256=2c8baf5c154fb23874fdc7b43075329238bd4d13130593155dd2d0a4472dc9db
+  file [gift (imported 2).fxpreset] 7893 bytes sha256=6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db
+errno ENOTSUP: save over -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+errno ENOTSUP: save new -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+errno ENOTSUP: import -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+errno ENOTSUP: rename -> failed [The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+errno ENOTSUP: delete -> failed [The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+errno ENOLCK: save over -> failed name=[] revision=[] unreadable=0 gone=0 message=[The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+errno ENOLCK: save new -> failed name=[] revision=[] unreadable=0 gone=0 message=[The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+errno ENOLCK: import -> failed name=[] revision=[] unreadable=0 gone=0 message=[The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+errno ENOLCK: rename -> failed [The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+errno ENOLCK: delete -> failed [The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+errno EIO: save over -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder could not be locked (error 5); nothing was changed.]
+errno EIO: save new -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder could not be locked (error 5); nothing was changed.]
+errno EIO: import -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder could not be locked (error 5); nothing was changed.]
+errno EIO: rename -> failed [The preset folder could not be locked (error 5); nothing was changed.]
+errno EIO: delete -> failed [The preset folder could not be locked (error 5); nothing was changed.]
+errno EWOULDBLOCK: save over -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder is in use by another FXtend; nothing was changed. Please try again.]
+errno EWOULDBLOCK: save new -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder is in use by another FXtend; nothing was changed. Please try again.]
+errno EWOULDBLOCK: import -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder is in use by another FXtend; nothing was changed. Please try again.]
+errno EWOULDBLOCK: rename -> failed [The preset folder is in use by another FXtend; nothing was changed. Please try again.]
+errno EWOULDBLOCK: delete -> failed [The preset folder is in use by another FXtend; nothing was changed. Please try again.]
+write fails: new -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset could not be written (is the disk full?). Nothing was changed.]
+write fails: over -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset could not be written (is the disk full?). Nothing was changed.]
+name fails: new -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset could not be written. Nothing was changed.]
+name fails: import -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset could not be written. Nothing was changed.]
+c.saveUser (no folder) -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder could not be created; nothing was changed.]
+c.saveUserAsNew (no folder) -> failed name=[] revision=[] unreadable=0 gone=0 message=[The preset folder could not be created; nothing was changed.]
+  a at the end lists [BANG] type=1 revision=[7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa:BANG.fxpreset]
+  a at the end lists [Blocked (imported)] type=1 revision=[c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f:Blocked (imported).fxpreset]
+  a at the end lists [gift (imported 2)] type=1 revision=[6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db:gift (imported 2).fxpreset]
+  a at the end lists [Gift (imported)] type=1 revision=[77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4:Gift (imported).fxpreset]
+  a at the end lists [Impact 01 Deep (imported)] type=1 revision=[b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9:Impact 01 Deep (imported).fxpreset]
+  a at the end lists [Junk] type=1 revision=[b141bf92c465fe3709a0e72501044c71153de820d574080f1eda7a284cd89d70:Junk.fxpreset]
+  file [.lock] 0 bytes sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  file [BANG.fxpreset] 7880 bytes sha256=7c7e36eb9d5a9020f59be5631440747e400e463d5f7c78a5b7e9820a513bbefa
+  file [Blocked (imported).fxpreset] 7894 bytes sha256=c1abe9e1b2cf9ca06127ba40c41311a3ee2e352df971e0e572efe7dcda23148f
+  file [Blocked.fxpreset] 10 bytes sha256=0e365a207a703710e184cb394a9098efd65a5744471613e0dc4d661e97c1da92
+  file [Gift (imported).fxpreset] 7891 bytes sha256=77ec1df1d8d95b8ae52833de54d755d328efe7b7099f30349fd3be2dbb13c7f4
+  file [Impact 01 Deep (imported).fxpreset] 7901 bytes sha256=b9a2365217250e26dea730beb3ce671ea02daf936adba82040a562afc82221d9
+  file [Junk.fxpreset] 7880 bytes sha256=b141bf92c465fe3709a0e72501044c71153de820d574080f1eda7a284cd89d70
+  file [Notes.txt] 16 bytes sha256=2c8baf5c154fb23874fdc7b43075329238bd4d13130593155dd2d0a4472dc9db
+  file [gift (imported 2).fxpreset] 7893 bytes sha256=6cf2407467cc2876245d680012b9f99a06f8bcd4f085ca60d8d9a0d44ea9a6db

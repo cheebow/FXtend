@@ -242,6 +242,7 @@ if(FXTEND_BUILD_TESTS)
         tests/PluginTests.cpp
         tests/SafeFileTests.cpp
         tests/PresetGuardTests.cpp
+        tests/PresetScenarioTests.cpp
         tests/StateSafetyTests.cpp
         tests/BlockSizeTests.cpp
         tests/NumberInputTests.cpp

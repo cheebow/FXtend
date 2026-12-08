@@ -32,3 +32,13 @@ parameter that is not a number, and save it like that.
   were not finite, what was saved, and that it restored them as NaN.
 - `NanFixtureTests.cpp.txt` is the test that made it (run in a copy of that
   commit; not part of this version's build).
+
+## preset-scenario-0.1.5.txt
+
+What a fixed sequence of preset operations (save, replace, import, rename,
+delete, failures) came to in 0.1.5, for `tests/PresetScenarioTests.cpp`:
+results, messages, what the managers list, and every file in the folder with
+its size and hash. It was written by the 0.1.5 implementation of
+`PresetManager` (commit `a7de25d`); two runs gave the same file. It guards
+later changes to preset management (`PresetManager`, `SafeFile`). It is not
+rewritten to make a change pass: a difference is a change of behaviour.
