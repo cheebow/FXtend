@@ -13,6 +13,7 @@
 #include "ui/WaveformView.h"
 #include "engine/WavExport.h"
 
+#include <cheebow/audio/ui/About.h>
 #include <cheebow/audio/ui/Controls.h>
 #include <cheebow/audio/ui/Focus.h>
 #include <cheebow/audio/ui/Popups.h>
@@ -42,6 +43,14 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+
+    /** What About shows: the version and the kind of build come from CMake (CheebowBuildInfo.h), nothing is typed twice. */
+    static fxui::kit::ProductInfo productInfo (juce::AudioProcessor::WrapperType wrapper);
+    /** Opens About inside the editor (no window, nothing modal). Nothing is fetched until Check for Updates is pressed;
+        the tests pass their own fetch. */
+    void showAbout (fxui::kit::FetchFunction fetch = fxui::kit::fetchHttps);
+    fxui::kit::AboutLauncher& aboutLauncher() noexcept { return about; }
+    juce::Button& aboutButton() noexcept { return logoButton; }
 
 private:
     using APVTS = juce::AudioProcessorValueTreeState;
@@ -81,6 +90,7 @@ private:
 
     // Header
     fxui::LogoView logo;
+    fxui::kit::AboutButton logoButton { "FXtend" };   // over the logo and the name: opens About
     juce::ComboBox presetBox;
     juce::TextButton saveButton { "Save" }, randomButton { "Random" }, undoButton { "Undo" }, fileButton { "File" };
     juce::TextEditor nameEditor;
@@ -140,6 +150,9 @@ private:
     // may hold the keyboard focus, so the host's key commands (space bar for
     // play, and so on) keep working after a control has been clicked.
     std::unique_ptr<fxui::kit::KeyboardFocusGuard> focusGuard;
+
+    // About (version, licences, the manual check for updates). Declared last: it goes first, before what it covers.
+    fxui::kit::AboutLauncher about;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FXtendAudioProcessorEditor)
 };

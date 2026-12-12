@@ -95,3 +95,29 @@ JUCE を 9.0.5（タグ）から 9.0.6（コミット `654bdbc7a9db0dae90849b44a
 - (2) **保守者の入口 `scripts/kit.sh`**: 開発リポジトリー（`CHEEBOW_KIT_DIR`、なければ隣の `../CheebowAudioKit`）を見つけて、検証・PluginLab・リリースの道具へ渡すだけ。絶対パスを書かない。Kit がなければ理由を出して止まる（このリポジトリーのビルドとテストは Kit を必要としない）。
 - (3) 版を 0.1.5 にした（`CMakeLists.txt`。README と製品ページの版の表記は公開の後）。音、パラメーター、状態、保存形式は変わらない。
 - (4) **Align End のプロジェクトの往復のテスト**（`tests/SampleFileTests.cpp`「Align End: …」の節「A project keeps the setting」）: ホストの状態（`getStateInformation` → 別のインスタンスの `setStateInformation`）で End とサンプルが戻り、同じ長さの頭を切り、保存し直した状態が元とバイト単位で同じで、1 音の書き出しがサンプル単位で同じ。これまでは、Align End の DSP（`tests/SampleTests.cpp`）、プリセット（同じテストの前半）、古いプロジェクト（`tests/StateSafetyTests.cpp`）を確かめていた。PluginLab は、サンプルを読み込めない隔離の中で動くので、Align End の音は製品のテストで確かめ、PluginLab では、Align の 4 つのパラメーターの追加のほかに状態と音が変わらないこと（公開版 0.1.4 との比較）を確かめる。
+
+## About の画面と、手動のアップデートの確認（シリーズ共通、2026-12-12。枝 `feature/about`）
+
+シリーズ共通の About（共通基盤の `ui/About.h`・`ui/UpdateCheck.h`）を組み込む。FXtend の次の版の機能で、シンセ 3 製品の 0.2.0 とは別に進める。
+
+- **開き方**: ヘッダーのロゴと製品名の上に共通の `AboutButton` を置く（FXtend は自分でヘッダーを組んでいるので、共通の Header の `setOnLogoClicked` ではなくこちら）。ポインターを乗せると薄く明るくなり、ツールチップ「About FXtend」が出る。About はエディターの中に重ねる（別のウィンドウもモーダルも使わない）。Escape、外側のクリック、Close で閉じる。
+- **出すもの**: 版、ビルドの種別（Release / Trial / Dev）とコミット（Trial・Dev）、形式、アーキテクチャー、macOS の版、ライセンス、著作権、紹介ページとユーザーガイド（Web 版）へのリンク、第三者のライブラリー（`THIRD_PARTY_NOTICES.md` と同じ内容）、Check for Updates、Copy Version Info。ロゴの印は、ヘッダーと同じ描画（`LogoView::drawMark`）。
+- **版と種別は CMake から**（共通基盤の `cheebow_product_build_info` が作る `CheebowBuildInfo.h`。ターゲット `fxtend_build_info`）。`project(VERSION)` の版を使い、手で二重に書かない。種別は `-DCHEEBOW_BUILD_KIND`（空なら、配布用ビルドは Release、ほかは Dev）。Release は配布用ビルドでしか名乗れない。`scripts/package-macos.sh` は `BUILD_KIND`（既定 Release。試用版は `BUILD_KIND=Trial`）を渡す。
+- **アップデートの確認は、Check for Updates を押したときだけ**。起動時・画面を開いたときには通信しない。シリーズ共通の公開情報（https）を別スレッドで取得し、手元で版を比べる。製品の情報も利用者の情報も送らない。ダウンロードもインストールもしない。通信に失敗したときに「最新」と出さない。オフラインでも演奏・編集・保存・書き出しに影響しない。オーディオスレッドには関わらない。通信と JSON の処理は共通基盤のもので、製品の中には作らない。
+- **試用版の印**: About に「Trial build」と出る。ヘッダーには印を出していない（ロゴの場所が固定の幅で、印の場所がない。下の「残り」）。
+- **テスト**: `tests/AboutTests.cpp`（版が CMake の版、開発ビルドは Release と名乗らない、ロゴのボタン、開いただけ・描いただけでは通信しない、確認中に Escape やエディターを閉じても安全、状態を変えない、公開情報の判定）。通信は差し替える（実際のネットワークは使わない）。`FXTEND_ABOUT_SNAPSHOT_DIR=<フォルダー>` を付けると、About の画面の PNG を書き出す。
+
+### 適用の手順（Shared の公開の後）
+
+About の部品は、今固定している Shared（0.14.0）にはない。この枝は、開発中は `-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=<手元の CheebowAudioKit>` でビルドして確かめた。`main` へ入れるのは、次の順で行う。
+
+1. About を含む Shared の版が公開されたら、`CMakeLists.txt` の `FXTEND_KIT_SDK_VERSION`・`FXTEND_KIT_SDK_COMMIT`・`FXTEND_KIT_SOURCE_COMMIT` をその版に固定する（この製品だけ。利用者の承認が要る）。
+2. 固定した Shared でビルドし、全テストと CTest（`fxtend_no_test_hooks` を含む）を実行する。
+3. 版を上げ、リリースの手順へ。公開が済んだら、シリーズの公開情報（`versions.json`）がその版になる（リリースの道具が行う）。
+
+### 残り
+
+- 実際の URL の取得は、公開情報が未公開なので確かめていない（自動テストは取得の関数を差し替える）。
+- ヘッダーの試用版の印（TRIAL）。
+- ユーザーガイドの Web 版（`docs/`）への反映は、公開のとき。
+

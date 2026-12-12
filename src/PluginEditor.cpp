@@ -4,6 +4,7 @@
 #include "NumberText.h"
 #include "preset/PresetPackage.h"
 
+#include <CheebowBuildInfo.h>   // version, kind of build and commit (written by CMake: cheebow_product_build_info)
 #include <cstring>
 
 using namespace fxtend;
@@ -107,6 +108,40 @@ void ParameterKnob::resized()
 
 //==============================================================================
 
+fxui::kit::ProductInfo FXtendAudioProcessorEditor::productInfo (juce::AudioProcessor::WrapperType wrapper)
+{
+    fxui::kit::ProductInfo info;
+    info.id = "fxtend";
+    info.name = "FXtend";
+    info.version = CHEEBOW_BUILD_VERSION;
+    info.kind = fxui::kit::buildKindFromString (CHEEBOW_BUILD_KIND);
+    info.commit = CHEEBOW_BUILD_COMMIT;
+    info.format = fxui::kit::formatName (wrapper);
+    info.license = "GNU AGPL v3.0";
+    info.copyright = juce::String (juce::CharPointer_UTF8 ("\xc2\xa9")) + " 2026 CHEEBOW";
+    info.productUrl = "https://cheebow.info/AudioPlugins/fxtend/";
+    info.guideUrl = "https://cheebow.info/AudioPlugins/fxtend/guide.html";
+    // as THIRD_PARTY_NOTICES.md
+    info.thirdParty = { { "JUCE 9", "AGPL-3.0" },
+                        { "Rubber Band Library 4", "GPL-2.0+" },
+                        { "CheebowAudioKit-Shared", "AGPL-3.0+" },
+                        { "VST3 / Audio Unit SDK", "in JUCE" },
+                        { "Outfit (logo letters)", "OFL-1.1" } };
+    return info;
+}
+
+void FXtendAudioProcessorEditor::showAbout (fxui::kit::FetchFunction fetch)
+{
+    about.show (*this, productInfo (audioProcessor.wrapperType),
+                [] (juce::Graphics& g, juce::Rectangle<float> area, const fxui::kit::Theme& tok)
+                {
+                    // the series' logo tile with the FXtend mark (as the header's logo)
+                    fxui::kit::drawLogoTile (g, area, tok);
+                    fxui::LogoView::drawMark (g, area);
+                },
+                std::move (fetch));
+}
+
 FXtendAudioProcessorEditor::FXtendAudioProcessorEditor (FXtendAudioProcessor& p)
     : AudioProcessorEditor (&p), audioProcessor (p), samplePanel (p), fxPanel (p.getParameters()), layerEditor (p.getParameters(), [&p] { return p.getCurrentPatch(); }), mixerView (p), presetBrowser (p), masterScope (p.getEngine().getStatus())
 {
@@ -115,6 +150,9 @@ FXtendAudioProcessorEditor::FXtendAudioProcessorEditor (FXtendAudioProcessor& p)
 
     // ---- Header
     addAndMakeVisible (logo);
+    // The logo and the name open About (lighter under the pointer; the tooltip says "About FXtend")
+    addAndMakeVisible (logoButton);
+    logoButton.onClick = [this] { showAbout(); };
 
     static const char* const pageNames[] = { "Presets", "Main", "Mixer", "Advanced" };
     static const char* const pageTips[] = { "Every preset at a glance - click one to load it",
@@ -269,6 +307,7 @@ FXtendAudioProcessorEditor::FXtendAudioProcessorEditor (FXtendAudioProcessor& p)
 
 FXtendAudioProcessorEditor::~FXtendAudioProcessorEditor()
 {
+    about.close();                                  // a check for updates that is still running is left to finish alone
     focusGuard.reset();
     dialogs.closeAll();                             // drawn with this editor's look; their answers are dropped
     juce::PopupMenu::dismissAllActiveMenus();       // they are drawn with this editor's look
@@ -922,6 +961,7 @@ void FXtendAudioProcessorEditor::resized()
     // Header
     auto header = bounds.removeFromTop (headerHeight).reduced (0, 5);
     logo.setBounds (header.removeFromLeft (108).withTrimmedRight (6));
+    logoButton.setBounds (logo.getBounds().expanded (3, 2));
 
     pages.setBounds (header.removeFromLeft (72 + 58 + 58 + 84));     // Presets, Main, Mixer, Advanced
 

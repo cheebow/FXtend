@@ -21,16 +21,9 @@ class LogoView final : public juce::Component
 public:
     LogoView()   { setInterceptsMouseClicks (false, false); }
 
-    void paint (juce::Graphics& g) override
+    /** The mark inside a logo tile: nine bars on a 154 x 100 grid (the header and About draw the same one). */
+    static void drawMark (juce::Graphics& g, juce::Rectangle<float> tile)
     {
-        auto area = getLocalBounds().toFloat();
-        const auto& tok = kit::themeOf (*this);
-
-        // The series logo tile (as FMLUME, POLYBRISK and SONOVEIL) with the FXtend mark in it
-        const auto tile = area.removeFromLeft (area.getHeight());
-        kit::drawLogoTile (g, tile, tok);
-
-        // Mark: nine bars on a 154 x 100 grid.
         static constexpr float bars[9][3] = { { 0, 0, 100 }, { 18, 12, 76 }, { 36, 24, 52 }, { 54, 35, 30 }, { 72, 43, 14 },
                                               { 90, 35, 30 }, { 108, 24, 52 }, { 126, 12, 76 }, { 144, 0, 100 } };
 
@@ -48,6 +41,18 @@ public:
             const float width = juce::jmax (1.6f, 10.0f * scale);
             g.fillRoundedRectangle (mark.getX() + bar[0] * scale, mark.getY() + bar[1] * scale, width, bar[2] * scale, width * 0.5f);
         }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto area = getLocalBounds().toFloat();
+        const auto& tok = kit::themeOf (*this);
+
+        // The series logo tile (as FMLUME, POLYBRISK and SONOVEIL) with the FXtend mark in it
+        const auto tile = area.removeFromLeft (area.getHeight());
+        kit::drawLogoTile (g, tile, tok);
+
+        drawMark (g, tile);
 
         // Name: the same outlines as the logo files ("FX" bold, "tend" light,
         // from Outfit, SIL Open Font License), so it looks the same everywhere.

@@ -28,6 +28,7 @@ rm -rf "$ARTEFACTS"        # no leftovers from an earlier name or version
 cmake -S "$ROOT" -B "$BUILD" -G Xcode \
       "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
       -DFXTEND_DISTRIBUTION_BUILD=ON \
+      -DCHEEBOW_BUILD_KIND="${BUILD_KIND:-Release}" \
       -DFXTEND_COPY_PLUGIN_AFTER_BUILD=OFF \
       -DCHEEBOW_FORBID_PLUGIN_COPY=ON \
       -DFXTEND_BUILD_TESTS=OFF > "$BUILD/configure.log" 2>&1 || { tail -30 "$BUILD/configure.log"; exit 1; }

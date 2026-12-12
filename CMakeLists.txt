@@ -194,6 +194,11 @@ target_sources(FXtend PRIVATE
 
 target_include_directories(FXtend PRIVATE src)
 
+# The version, the kind of build (Release / Trial / Dev) and the commit for the About screen, from CMake (nothing is typed
+# twice). PUBLIC: the test program compiles against the same header.
+add_library(fxtend_build_info INTERFACE)
+cheebow_product_build_info(TARGET fxtend_build_info DISTRIBUTION_VARIABLE FXTEND_DISTRIBUTION_BUILD)
+
 target_compile_definitions(FXtend PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -210,6 +215,7 @@ target_link_libraries(FXtend
         CheebowAudioKit::juce_parameters # 値でない文字列で今の値を動かさないパラメーター (development/KIT.md)
         CheebowAudioKit::juce_preset_rules # プリセットの版と、版で決める置き換え・改名・削除の規則 (development/KIT.md)
     PUBLIC
+        fxtend_build_info
         CheebowAudioKit::core
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -247,6 +253,7 @@ if(FXTEND_BUILD_TESTS)
         tests/BlockSizeTests.cpp
         tests/NumberInputTests.cpp
         tests/UiKitTests.cpp
+        tests/AboutTests.cpp
         tests/DevelopmentFilesTests.cpp
         tests/RestoreLevelTests.cpp
         tests/BaselineDumpTests.cpp
@@ -261,6 +268,7 @@ if(FXTEND_BUILD_TESTS)
 
     target_compile_definitions(FXtendTests PRIVATE
         $<TARGET_PROPERTY:FXtend,COMPILE_DEFINITIONS>
+        FXTEND_TEST_VERSION="${PROJECT_VERSION}"
         FXTEND_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
         CHEEBOW_AUDIO_FILE_FAULTS=1)
     target_include_directories(FXtendTests PRIVATE "${cheebowaudiokit_SOURCE_DIR}/testing/core/include")
