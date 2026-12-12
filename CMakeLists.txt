@@ -30,9 +30,9 @@ option(FXTEND_COPY_PLUGIN_AFTER_BUILD "Development builds only: copy the built p
 # 配布 (-DFXTEND_DISTRIBUTION_BUILD=ON、scripts/package-macos.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、自動コピーなし (FXtend に開発用の識別子はない)。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(FXTEND_KIT_SDK_VERSION "0.14.0")
-set(FXTEND_KIT_SDK_COMMIT "b7641a0e5bcbcd839fa970344f2ecb364b0e15f0")
-set(FXTEND_KIT_SOURCE_COMMIT "1563f91723ba794b161d359cb92977010eaa419a")
+set(FXTEND_KIT_SDK_VERSION "0.15.0")
+set(FXTEND_KIT_SDK_COMMIT "4431f2b66b39e4cbbffe27bf7a760926039db132")
+set(FXTEND_KIT_SOURCE_COMMIT "c7994d9920c67179f259e21b9f25b04797d2b810")
 # The public repository was renamed from CheebowAudioKit-SDK to CheebowAudioKit-Shared (2026-12-07); the old URL
 # redirects, history, tags and commit SHAs are the same. The name inside SDK-MANIFEST.json ("CheebowAudioKit-SDK",
 # checked below) identifies the manifest and was not renamed.
