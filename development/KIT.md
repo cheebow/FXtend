@@ -104,7 +104,7 @@ JUCE を 9.0.5（タグ）から 9.0.6（コミット `654bdbc7a9db0dae90849b44a
 - **出すもの**: 版、ビルドの種別（Release / Trial / Dev）とコミット（Trial・Dev）、形式、アーキテクチャー、macOS の版、ライセンス、著作権、紹介ページとユーザーガイド（Web 版）へのリンク、第三者のライブラリー（`THIRD_PARTY_NOTICES.md` と同じ内容）、Check for Updates、Copy Version Info。ロゴの印は、ヘッダーと同じ描画（`LogoView::drawMark`）。
 - **版と種別は CMake から**（共通基盤の `cheebow_product_build_info` が作る `CheebowBuildInfo.h`。ターゲット `fxtend_build_info`）。`project(VERSION)` の版を使い、手で二重に書かない。種別は `-DCHEEBOW_BUILD_KIND`（空なら、配布用ビルドは Release、ほかは Dev）。Release は配布用ビルドでしか名乗れない。`scripts/package-macos.sh` は `BUILD_KIND`（既定 Release。試用版は `BUILD_KIND=Trial`）を渡す。
 - **アップデートの確認は、Check for Updates を押したときだけ**。起動時・画面を開いたときには通信しない。シリーズ共通の公開情報（https）を別スレッドで取得し、手元で版を比べる。製品の情報も利用者の情報も送らない。ダウンロードもインストールもしない。通信に失敗したときに「最新」と出さない。オフラインでも演奏・編集・保存・書き出しに影響しない。オーディオスレッドには関わらない。通信と JSON の処理は共通基盤のもので、製品の中には作らない。
-- **試用版の印**: About に「Trial build」と出る。ヘッダーには印を出していない（ロゴの場所が固定の幅で、印の場所がない。下の「残り」）。
+- **試用版の印**: About に「Trial build」とコミットの記号が出る。ヘッダーには印を出さない（シリーズ共通の決まり: ヘッダーの印は開発版の DEV だけで、試用版と正式版は同じヘッダー。2026-12-12）。
 - **テスト**: `tests/AboutTests.cpp`（版が CMake の版、開発ビルドは Release と名乗らない、ロゴのボタン、開いただけ・描いただけでは通信しない、確認中に Escape やエディターを閉じても安全、状態を変えない、公開情報の判定）。通信は差し替える（実際のネットワークは使わない）。`FXTEND_ABOUT_SNAPSHOT_DIR=<フォルダー>` を付けると、About の画面の PNG を書き出す。
 
 ### 固定と、残りの手順
@@ -118,6 +118,5 @@ JUCE を 9.0.5（タグ）から 9.0.6（コミット `654bdbc7a9db0dae90849b44a
 ### 残り
 
 - 実際の URL の取得は、公開情報が未公開なので確かめていない（自動テストは取得の関数を差し替える）。
-- ヘッダーの試用版の印（TRIAL）。
 - ユーザーガイドの Web 版（`docs/`）への反映は、公開のとき。
 
