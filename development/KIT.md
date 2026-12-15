@@ -2,6 +2,13 @@
 
 2026-12-05（CheebowAudioKit 段階 6-4。Kit の決定 D-052、報告 `CheebowAudioKit/docs/COMMONIZATION_6_4_FXTEND_REPORT.md`）。FXtend には設計判断の記録の文書がないので、Kit を使う部分の判断と約束をここに書く。
 
+## 現在の状態（2026-12-15）
+
+- **公開している版: 0.1.6**（タグ `v0.1.6`、2026-12-15。About の画面と、手動のアップデートの確認）。その前は 0.1.5（2026-12-08）。
+- 固定している Shared は **0.15.0**（`4e4811b`）で、**公開済み**（タグ `v0.15.0`）。公開のリポジトリーだけでビルドでき、CI も通る。下の文と「About」の節の「まだ公開されていない」「CI も通らない」は、2026-12-12 の時点の記録。
+- アップデートの確認が読む公開情報（versions.json）は、2026-12-15 に公開された。
+- 公開の後: ユーザーガイド・README・第三者ライセンスの文書を更新した。`licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt` は版に結び付いた文書で、次の版を出すときにその版のものに置き換える。
+
 ## 何を Kit から使うか
 
 FXtend は、作者の共通部品 CheebowAudioKit の、公開用の部分（**CheebowAudioKit-Shared**、https://github.com/cheebow/CheebowAudioKit-Shared 、AGPL-3.0-or-later。2026-12-07 に CheebowAudioKit-SDK から改名した。履歴・タグ・コミットは同じで、前の URL は転送される。この文書の「SDK」は、これのこと）の Core を使う。`CMakeLists.txt` で SDK の完全なコミットを固定し、構成のときに `SDK-MANIFEST.json` と全ファイルの SHA-256 を確かめる（`<ビルド>/fxtend-kit-source.txt` の `kind=sdk`）。Kit のソースの写しは持たない。
