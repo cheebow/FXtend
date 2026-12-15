@@ -9,20 +9,23 @@ name: build
 
 # Runs for every push of a branch, and for pull requests from forks (a pull request from a branch of this repository is
 # already built by its push). Nothing is built for changes that touch only documents that no build step reads:
-# docs/, development/ and the Markdown files at the top. Everything else (sources, CMake, scripts, the workflow)
-# builds. A manual run (workflow_dispatch) is always possible.
+# docs/, development/, licenses/ (the full third-party licence texts) and the Markdown files at the top. Everything
+# else (sources, CMake, scripts, the workflow, images and resources the build uses) builds. A tag push and a manual
+# run (workflow_dispatch) always build.
 on:
   push:
     paths:
       - "**"
       - "!docs/**"
       - "!development/**"
+      - "!licenses/**"
       - "!*.md"
   pull_request:
     paths:
       - "**"
       - "!docs/**"
       - "!development/**"
+      - "!licenses/**"
       - "!*.md"
   workflow_dispatch:
 
