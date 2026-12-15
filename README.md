@@ -16,20 +16,37 @@
 
 [最新のリリース](https://github.com/cheebow/FXtend/releases/latest) からインストーラ（`.pkg`）をダウンロードして開き、画面の案内に沿って進めてください。VST3、Audio Unit、スタンドアロンアプリの中から、入れたいものを選べます。
 
-最新版は 0.1.5（2026-12-08。One-shot の Align と Anchor、シリーズのデザイン）です。変更点と確認した範囲は [リリースノート](https://github.com/cheebow/FXtend/releases/tag/v0.1.5) にあります。
+最新版は 0.1.6（2026-12-15。About の画面と、ボタンを押したときだけ動くアップデートの確認）です。変更点と確認した範囲は [リリースノート](https://github.com/cheebow/FXtend/releases/tag/v0.1.6) にあります。前の版の上からそのままインストールできます。0.1.5 までに保存したプロジェクトとプリセットは、そのまま開けます（音・パラメーター・Factory プリセット・保存形式は 0.1.5 と同じです）。
 
 - macOS 12 以降
 - Apple Silicon。Intel Mac でも動くように作っています（Apple Silicon の Rosetta 2 で自動テストしています）が、実機ではまだ試せていません。
+- Apple の公証済みです
+
+リリースページには、次のファイルがあります。
+
+| ファイル | 内容 |
+|---|---|
+| `FXtend-0.1.6-macOS.pkg` | インストーラー（Developer ID で署名し、Apple の公証を受けています） |
+| `FXtend-0.1.6-source-with-dependencies.tar.gz` | 依存するソフトウェアを含むソース一式 |
+| `FXtend-0.1.6-LICENSES.txt` | ライセンスと、第三者のソフトウェアの表記とライセンスの全文（インストーラーに表示されるものと同じ） |
+| `FXtend-0.1.6-SHA256SUMS.txt` | 上の 3 つのファイルの SHA-256 |
+
+ダウンロードしたファイルが元のままであることは、`FXtend-0.1.6-SHA256SUMS.txt` を同じフォルダーに置いて、ターミナルで確かめられます（ダウンロードしていないファイルは飛ばします）。
+
+```sh
+shasum -a 256 --ignore-missing -c FXtend-0.1.6-SHA256SUMS.txt
+```
 
 ### アンインストール
 
-次のものを削除します。自分で保存したプリセットと読み込んだサンプルも消すなら、最後の 1 つも削除してください。
+次のものを削除します。自分で保存したプリセットと読み込んだサンプル、設定も消すなら、最後の 2 つも削除してください（`FXtend.settings` は、スタンドアロンアプリを使ったときだけあります）。
 
 ```text
 /Library/Audio/Plug-Ins/VST3/FXtend.vst3
 /Library/Audio/Plug-Ins/Components/FXtend.component
 /Applications/FXtend.app
 ~/Library/Application Support/FXtend
+~/Library/Application Support/FXtend.settings
 ```
 
 ## 使い方
@@ -53,6 +70,8 @@ DAW を止めたままピアノロールでノートを動かすと、そのた�
 
 スタンドアロンアプリのように DAW からテンポが届かないときは、`MANUAL BPM` の値で鳴らします。そのあいだ、テンポの表示は `MANUAL` になります。
 
+画面の左上のロゴか製品名をクリックすると、About の画面が開きます。版、動作中の形式（VST3 / AU / Standalone）、ライセンスを確かめられ、**Check for Updates** で新しい版があるかを確かめられます。FXtend がインターネットに接続するのは、このボタンを押したときだけです（自動でダウンロードやインストールはしません）。
+
 ## データの保存場所
 
 | 内容 | 場所 |
@@ -68,7 +87,7 @@ DAW を止めたままピアノロールでノートを動かすと、そのた�
 
 ## まだできないこと・知っておいてほしいこと
 
-- **動作を確認した DAW**: Cubase、Fender Studio、Logic Pro。`auval` と pluginval（strictness 10）も、VST3・AU とも通っています。
+- **確認した範囲**: 0.1.6 は、自動検証（製品のテスト、pluginval の strictness 10、PluginLab、auval。製品のテストと pluginval は、Apple Silicon と、Rosetta 2 で動かした Intel 向けのコードの両方）と、署名・公証したインストーラーをインストールした後の確認（インストールされたファイルの照合、Audio Unit の auval と pluginval の strictness 10）で確かめました。DAW では、Cubase で動作を確認しました。Logic Pro と Intel Mac の実機では、まだ試せていません。前の版では、0.1.3 までを Logic Pro と Fender Studio でも確認しています（0.1.6 では試していません）。
 - **Windows** にはまだ対応していません。作れる見込みはあり、足りないものは下の「[Windows 版について](#windows-版について)」にまとめています。
 - **ノートの高さ**で音程やプリセットを変えることはできません。
 - **DAW へ WAV を直接ドラッグ**することはできません。`Export WAV` でファイルに書き出してください。
@@ -171,7 +190,7 @@ src/preset/   プリセットの JSON 形式、Factory プリセット、自分�
 src/ui/       画面の部品
 src/          プラグインとしての外側（AudioProcessor / Editor / DAW に見せるパラメータ）
 tests/        DAW の代わりをする仕組みで、エンジンとプラグインを動かす自動テスト
-docs/         製品のサイト（GitHub Pages の配信元。HTML・画像・音源だけ）
+docs/         前の紹介ページ（GitHub Pages）から今の紹介ページへ転送するページと、画像（docs/images/。README が使います）・音源（docs/audio/）
 development/  開発の文書（テストの計画、CheebowAudioKit の導入の記録、品質改善の報告）。Pages には載せません
 ```
 
@@ -202,5 +221,7 @@ FXtend は、GNU Affero General Public License v3.0（[`LICENSE`](LICENSE)）で
 - [CheebowAudioKit-Shared](https://github.com/cheebow/CheebowAudioKit-Shared)（CHEEBOW のプラグインシリーズの共有ライブラリー。旧名 CheebowAudioKit-SDK）を、AGPLv3 以降の条件で使っています。
 
 どれもビルドのときにダウンロードされるもので、このリポジトリには入っていません。インストーラに入れている表記は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) にあります。
+
+0.1.6 のインストーラーに対応するソースコードは、このリポジトリーのタグ `v0.1.6` のコミットです。0.1.6 のリリースのページには、依存するソフトウェアを含むソース一式（`FXtend-0.1.6-source-with-dependencies.tar.gz`）と、ライセンスと第三者のソフトウェアの表記・ライセンスの全文（`FXtend-0.1.6-LICENSES.txt`。インストーラーに表示されるものと同じ）も置いています。JUCE に含まれる第三者のソフトウェアの一覧と、Rubber Band Library の使い方の説明は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)、そのライセンスの全文は [`licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt`](licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt) にあります。
 
 「FXtend」という名前について、正式な商標調査はしていません。ウェブ検索で、同じ名前の音楽ソフトが見つからないことを確かめただけです。
