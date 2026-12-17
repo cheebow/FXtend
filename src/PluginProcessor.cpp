@@ -1008,7 +1008,8 @@ void FXtendAudioProcessor::undoRandomise()
 void FXtendAudioProcessor::publishSources()
 {
     // Call with slotMutex held, so that sets are published in the order the
-    // slots changed. The sets it replaces are freed by collectSources().
+    // slots changed. The sets it replaces are freed by sampleHandoff.collect()
+    // (after the lock, or at the timer).
     auto set = std::make_unique<SampleHandoff::Set>();
 
     for (size_t i = 0; i < slots.size(); ++i)

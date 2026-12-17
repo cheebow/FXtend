@@ -8,8 +8,15 @@
 // reference is the same engine given the expected sources directly.
 //
 // `takeUp (handoff, during)` is how a block takes up its set while writers
-// publish the sets in `during` at that very moment (contention). For the
-// product's hand-over that is "publish them, then acquire".
+// publish the sets in `during` at that very moment. For the product's
+// hand-over that is "publish them, then acquire" (its take-up is one exchange,
+// so nothing can be published in the middle of it). The rule the scenarios
+// check: a set published before a block takes up its set is the one that
+// block plays (or a newer one); one published after it is taken up by the
+// next block. So a Clear or a restore that is done before a block starts
+// holds from that block on, whatever is published at the same time; and when
+// the very first take-up finds nothing yet, that block has no sample and the
+// next one has the newest set.
 #pragma once
 
 #include "TestHost.h"
@@ -187,17 +194,17 @@ inline std::vector<Spec> otherSlotChanges (const Materials& m, const SampleData:
     return specs;
 }
 
-/** Runs every scenario with `takeUp` and checks it. `contention` is how many sets
+/** Runs every scenario with `takeUp` and checks it. `writers` is how many sets
     are published at the moment a block takes up its set. */
 template <class Handoff, class TakeUp>
-void checkAll (TakeUp takeUp, int contention)
+void checkAll (TakeUp takeUp, int writers)
 {
     const Materials m;
 
     SECTION ("The very first take-up meets writers: no stale reference, and the sound plays once they are done")
     {
         Steps steps (numBlocks);
-        steps[0].during = otherSlotChanges (m, m.a, contention);
+        steps[0].during = otherSlotChanges (m, m.a, writers);
         const auto patch = patchFor (false);
         const auto rendered = render<Handoff> (patch, steps, takeUp);
         const auto slot0 = slot0Of (rendered);
@@ -218,7 +225,7 @@ void checkAll (TakeUp takeUp, int contention)
         steps[0].before = { { m.a, {} } };
 
         for (int k = 20; k < 26; ++k)
-            steps[(size_t) k].during = otherSlotChanges (m, m.a, contention);
+            steps[(size_t) k].during = otherSlotChanges (m, m.a, writers);
 
         const auto patch = patchFor (false);
         const auto rendered = render<Handoff> (patch, steps, takeUp);
@@ -240,7 +247,7 @@ void checkAll (TakeUp takeUp, int contention)
                     steps[changeBlock].before = { { after, {} } };
 
                     for (int k = changeBlock; k < changeBlock + contendedBlocks; ++k)
-                        steps[(size_t) k].during = otherSlotChanges (m, after, contention);
+                        steps[(size_t) k].during = otherSlotChanges (m, after, writers);
 
                     const auto patch = patchFor (natural);
                     const auto rendered = render<Handoff> (patch, steps, takeUp);
@@ -266,7 +273,7 @@ void checkAll (TakeUp takeUp, int contention)
         Steps steps (numBlocks);
         steps[0].before = { { m.a, {} } };
         steps[changeBlock].afterTakeUp = { { {}, {} } };
-        steps[changeBlock + 1].during = otherSlotChanges (m, {}, contention);
+        steps[changeBlock + 1].during = otherSlotChanges (m, {}, writers);
 
         const auto patch = patchFor (false);
         const auto rendered = render<Handoff> (patch, steps, takeUp);
