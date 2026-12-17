@@ -298,3 +298,122 @@ TEST_CASE ("The plugin: notes, releases, auditions and bypass around empty block
     processor.processBlockBypassed (buffer, midi);
     CHECK (run ({}, 10) == 0.0f);
 }
+
+TEST_CASE ("The plugin: a host reset without a new prepare drops what empty blocks brought", "[empty-block][plugin][reset]")
+{
+    // An AU host that has already prepared the plugin calls reset() and not
+    // prepareToPlay() (JUCE's AU wrapper: Reset). Called here through the
+    // AudioProcessor interface, as a wrapper does. What came before the reset
+    // is not played after it; what comes after it is, in an empty block or not.
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    REQUIRE (processor.loadPreset (processor.getPresetManager().indexOf ("Riser 01 Classic Noise")).wasOk());
+    setParameter (processor, ParamIDs::stoppedNotes, (float) (int) StoppedNotes::gate);
+    processor.prepareToPlay (48000.0, 512);
+    juce::AudioProcessor& host = processor;
+
+    juce::AudioBuffer<float> buffer (2, 512), none (2, 0);
+    const auto run = [&] (const Events& events = {}, int blocks = 1)
+    {
+        float peak = 0.0f;
+
+        for (int i = 0; i < blocks; ++i)
+        {
+            auto midi = at (0, i == 0 ? events : Events {});
+            buffer.clear();
+            processor.processBlock (buffer, midi);
+            peak = std::max (peak, buffer.getMagnitude (0, 512));
+        }
+
+        return peak;
+    };
+    const auto empty = [&] (const Events& events)
+    {
+        auto midi = at (0, events);
+        processor.processBlock (none, midi);
+    };
+    const auto& status = processor.getEngine().getStatus();
+    const auto silenceAll = [&]
+    {
+        run ({ notesOff(), soundOff() });
+        run ({}, 4);
+        REQUIRE (run ({}, 4) == 0.0f);
+    };
+
+    SECTION ("an old Note On: not heard after the reset, in blocks with no input")
+    {
+        empty ({ on() });
+        host.reset();
+        const int before = status.noteOnCount.load();
+        CHECK (run ({}, 50) == 0.0f);
+        CHECK (status.noteOnCount.load() == before);
+        CHECK (status.activeVoices.load() == 0);
+    }
+
+    SECTION ("an old All Sound Off: not kept either")
+    {
+        // Observed through a preview started after it: the engine plays a
+        // preview at the start of the next block, before the MIDI kept from
+        // empty blocks, so a kept All Sound Off would silence it there.
+        // The control first: without a reset, it does.
+        empty ({ soundOff() });
+        processor.triggerPreview();
+        CHECK (run ({}, 4) == 0.0f);
+        silenceAll();
+
+        empty ({ soundOff() });
+        host.reset();
+        processor.triggerPreview();
+        CHECK (run ({}, 4) > 0.0f);
+        CHECK (status.activeVoices.load() == 1);
+    }
+
+    SECTION ("an old Note On and a sound playing: the reset stops both, also with a full block next")
+    {
+        run ({ on (50) }, 4);
+        REQUIRE (status.activeVoices.load() == 1);
+        empty ({ on (60) });
+        host.reset();
+        const int before = status.noteOnCount.load();
+        CHECK (run ({}, 50) == 0.0f);
+        CHECK (status.noteOnCount.load() == before);
+    }
+
+    SECTION ("a new Note On after the reset plays, in an empty block, and its Note Off ends it")
+    {
+        empty ({ on (60) });
+        host.reset();
+        empty ({ on (62) });
+        const int before = status.noteOnCount.load();
+        CHECK (run ({}, 4) > 0.0f);
+        CHECK (status.noteOnCount.load() == before + 1);
+        CHECK (status.activeVoices.load() == 1);
+        empty ({ off (62) });
+        run ({}, 2);
+        CHECK (run ({}, 10) == 0.0f);
+    }
+
+    SECTION ("a new Note On after the reset plays, in a full block, and its Note Off ends it")
+    {
+        empty ({ on (60) });
+        host.reset();
+        const int before = status.noteOnCount.load();
+        CHECK (run ({ on (64) }, 4) > 0.0f);
+        CHECK (status.noteOnCount.load() == before + 1);
+        CHECK (status.activeVoices.load() == 1);
+        run ({ off (64) }, 2);
+        CHECK (run ({}, 10) == 0.0f);
+    }
+
+    SECTION ("the panel's Stop is not a reset: the note waiting for the next block still plays")
+    {
+        run ({ on (50) }, 4);
+        empty ({ on (60) });
+        const int before = status.noteOnCount.load();
+        processor.stopSound();
+        CHECK (run ({}, 4) > 0.0f);
+        CHECK (status.noteOnCount.load() == before + 1);
+        CHECK (status.activeVoices.load() == 1);
+    }
+}
