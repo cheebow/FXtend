@@ -113,8 +113,10 @@ void FxEngine::releaseHeldNotes (int noteKey, int sampleOffset) noexcept
     endedByRelease = true;
 }
 
-void FxEngine::noteOn (int sampleOffset, float velocity, const BlockTiming& timing, int heldNote) noexcept
+void FxEngine::noteOn (int blockOffset, int spanStart, float velocity, const BlockTiming& timing, int heldNote) noexcept
 {
+    const int sampleOffset = blockOffset - spanStart;        // what the voices count in
+
     if (settings.retrigger == RetriggerMode::restart)
     {
         for (auto& voice : voices)
@@ -164,7 +166,7 @@ void FxEngine::noteOn (int sampleOffset, float velocity, const BlockTiming& timi
     }
 
     VoiceStart start;
-    start.startPpq = timing.ppqAt (sampleOffset);
+    start.startPpq = timing.ppqAt (blockOffset);
     start.lengthQn = lengthInQuarterNotes (settings.lengthUnit, settings.lengthValue, timing.timeSig);
     start.gain = velocity * velocity;
     start.sampleOffset = sampleOffset;
@@ -175,9 +177,80 @@ void FxEngine::noteOn (int sampleOffset, float velocity, const BlockTiming& timi
     heldNotes[(size_t) (target - voices.data())] = heldNote;
     endedByRelease = false;
 
-    status.lastNoteOnOffset.store (sampleOffset, std::memory_order_relaxed);
+    status.lastNoteOnOffset.store (blockOffset, std::memory_order_relaxed);
     status.lastNoteOnPpq.store (start.startPpq, std::memory_order_relaxed);
     status.noteOnCount.fetch_add (1, std::memory_order_relaxed);
+}
+
+void FxEngine::renderSpan (juce::AudioBuffer<float>& buffer, Span& span, int end, const BlockTiming& timing) noexcept
+{
+    if (end <= span.end)
+        return;             // All Sound Offs at the same sample, or at the block's first
+
+    span.start = span.end;
+    span.end = end;
+    span.earlierPeakLeft = std::max (span.earlierPeakLeft, span.peakLeft);
+    span.earlierPeakRight = std::max (span.earlierPeakRight, span.peakRight);
+    span.peakLeft = span.peakRight = 0.0f;
+
+    bool voicesSounding = false;
+
+    for (const auto& voice : voices)
+        voicesSounding = voicesSounding || voice.isActive();
+
+    // Master section. It is skipped entirely while nothing sounds, and its
+    // delay/reverb memory is wiped when the sound has ended, so a Strict FX
+    // can never leak an old tail into the next trigger.
+    span.strict = effectivePatch.tailMode == TailMode::strict || endedByRelease;
+
+    if (voicesSounding)
+    {
+        outputActive = true;
+        quietSeconds = 0.0;
+    }
+
+    float* left = mixBuffer.getWritePointer (0);
+    float* right = mixBuffer.getWritePointer (1);
+    float* bodyGate = mixBuffer.getWritePointer (2);
+
+    // The working memory is as long as prepare() made it. A host that sends a
+    // longer block than it promised gets it rendered in pieces of that length.
+    const int capacity = mixBuffer.getNumSamples();
+
+    for (int start = span.start; start < end; start += capacity)
+    {
+        const int count = std::min (capacity, end - start);
+
+        juce::FloatVectorOperations::clear (left, count);
+        juce::FloatVectorOperations::clear (right, count);
+        juce::FloatVectorOperations::clear (bodyGate, count);
+
+        BlockTiming piece = timing;
+        piece.sampleOffset = start;
+
+        for (auto& voice : voices)
+            voice.render (left, right, bodyGate, count, piece, effectivePatch, sampleSources);
+
+        if (outputActive)
+            masterFx.process (left, right, count, effectivePatch.master, effectivePatch.masterGainDb,
+                              timing.bpm, bodyGate, span.strict);
+
+        for (int n = 0; n < count; ++n)
+        {
+            span.peakLeft = std::max (span.peakLeft, std::abs (left[n]));
+            span.peakRight = std::max (span.peakRight, std::abs (right[n]));
+
+            if (++status.scopeCounter >= EngineStatus::scopeDecimation)
+            {
+                status.scopeCounter = 0;
+                status.scopeLeft[(size_t) status.scopeWrite].store (left[n], std::memory_order_relaxed);
+                status.scopeRight[(size_t) status.scopeWrite].store (right[n], std::memory_order_relaxed);
+                status.scopeWrite = (status.scopeWrite + 1) % EngineStatus::scopeSize;
+            }
+        }
+
+        writeOutput (buffer, start, count, left, right);
+    }
 }
 
 void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const TransportState& transport)
@@ -190,11 +263,7 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
         return;
     }
 
-    // The working memory is as long as prepare() made it. A host that sends a
-    // longer block than it promised gets it rendered in pieces of that length.
-    const int capacity = mixBuffer.getNumSamples();
-
-    if (capacity <= 0)
+    if (mixBuffer.getNumSamples() <= 0)
     {
         buffer.clear();         // never prepared: nothing to render with
         sampleSources = {};
@@ -217,7 +286,19 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
     const float previewVelocity = pendingPreviewVelocity.exchange (-1.0f, std::memory_order_acquire);
 
     if (previewVelocity > 0.0f)
-        noteOn (0, previewVelocity, timing);
+        noteOn (0, 0, previewVelocity, timing);
+
+    effectivePatch = applyMacros (patch);
+
+    if (primeMasterRequested)
+    {
+        // Only from silence. (outputActive still says how the last block
+        // ended: no note of this block has switched it on yet.)
+        if (! outputActive)
+            masterFx.primeLevels (effectivePatch.master);
+
+        primeMasterRequested = false;
+    }
 
     // With the host playing, a note plays its full length and Note Offs are
     // ignored. While it is stopped, the notes that arrive are mostly the host
@@ -226,9 +307,14 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
     const bool stopped = ! timing.hostSynced;
     const auto whenStopped = stopped ? settings.stoppedNotes : StoppedNotes::full;
 
-    // Every event is placed on the whole block's timeline here, before any
-    // audio is made: a voice remembers the sample it starts or is released at
-    // and counts down to it through the pieces rendered below.
+    // Audio is made up to an All Sound Off, and from there to the next one or
+    // the end of the block: what comes before it is heard, what comes after it
+    // starts from silence. A block without one is made in a single span.
+    Span span;
+
+    // Every other event is placed on the whole block's timeline here, before
+    // the audio around it is made: a voice remembers the sample it starts or is
+    // released at and counts down to it, from the start of the span.
     for (const auto event : midi)
     {
         const int offset = std::clamp (event.samplePosition, 0, numSamples - 1);
@@ -236,91 +322,25 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
         if (isNoteOn (event))
         {
             if (whenStopped != StoppedNotes::off)
-                noteOn (offset, getNoteVelocity (event), timing,
+                noteOn (offset, span.end, getNoteVelocity (event), timing,
                         whenStopped == StoppedNotes::gate ? getNoteKey (event) : notHeld);
         }
         else if (isNoteOff (event))
         {
-            releaseHeldNotes (getNoteKey (event), offset);
+            releaseHeldNotes (getNoteKey (event), offset - span.end);
         }
         else if (isAllNotesOff (event))
         {
-            releaseHeldNotes (anyNote, offset);
+            releaseHeldNotes (anyNote, offset - span.end);
         }
         else if (isAllSoundOff (event))     // a host's "panic"
         {
+            renderSpan (buffer, span, offset, timing);
             silenceNow();
         }
     }
 
-    float* left = mixBuffer.getWritePointer (0);
-    float* right = mixBuffer.getWritePointer (1);
-    float* bodyGate = mixBuffer.getWritePointer (2);
-
-    effectivePatch = applyMacros (patch);
-
-    if (primeMasterRequested)
-    {
-        // Only from silence. (outputActive still says how the last block
-        // ended: a note starting in this block has not switched it on yet.)
-        if (! outputActive)
-            masterFx.primeLevels (effectivePatch.master);
-
-        primeMasterRequested = false;
-    }
-
-    bool voicesSounding = false;
-
-    for (const auto& voice : voices)
-        voicesSounding = voicesSounding || voice.isActive();
-
-    // Master section. It is skipped entirely while nothing sounds, and its
-    // delay/reverb memory is wiped when the sound has ended, so a Strict FX
-    // can never leak an old tail into the next trigger.
-    const bool strict = effectivePatch.tailMode == TailMode::strict || endedByRelease;
-
-    if (voicesSounding)
-    {
-        outputActive = true;
-        quietSeconds = 0.0;
-    }
-
-    float peakLeft = 0.0f, peakRight = 0.0f;
-
-    for (int start = 0; start < numSamples; start += capacity)
-    {
-        const int count = std::min (capacity, numSamples - start);
-
-        juce::FloatVectorOperations::clear (left, count);
-        juce::FloatVectorOperations::clear (right, count);
-        juce::FloatVectorOperations::clear (bodyGate, count);
-
-        BlockTiming piece = timing;
-        piece.sampleOffset = start;
-
-        for (auto& voice : voices)
-            voice.render (left, right, bodyGate, count, piece, effectivePatch, sampleSources);
-
-        if (outputActive)
-            masterFx.process (left, right, count, effectivePatch.master, effectivePatch.masterGainDb,
-                              timing.bpm, bodyGate, strict);
-
-        for (int n = 0; n < count; ++n)
-        {
-            peakLeft = std::max (peakLeft, std::abs (left[n]));
-            peakRight = std::max (peakRight, std::abs (right[n]));
-
-            if (++status.scopeCounter >= EngineStatus::scopeDecimation)
-            {
-                status.scopeCounter = 0;
-                status.scopeLeft[(size_t) status.scopeWrite].store (left[n], std::memory_order_relaxed);
-                status.scopeRight[(size_t) status.scopeWrite].store (right[n], std::memory_order_relaxed);
-                status.scopeWrite = (status.scopeWrite + 1) % EngineStatus::scopeSize;
-            }
-        }
-
-        writeOutput (buffer, start, count, left, right);
-    }
+    renderSpan (buffer, span, numSamples, timing);
 
     sampleSources = {};      // never keep pointers beyond the call they were given for
 
@@ -335,18 +355,19 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
         // The tail is over when it can no longer be heard. The wet signal is
         // measured before the output gain, compressor and limiter boost, which
         // can lift it by tens of dB, so what actually leaves is checked too.
-        const bool audible = ! strict && (masterFx.getWetPeak() > silenceThreshold
-                                          || std::max (peakLeft, peakRight) > silenceThreshold);
-        quietSeconds = audible ? 0.0 : quietSeconds + numSamples / sampleRate;
+        // (After an All Sound Off only what followed it is of interest.)
+        const bool audible = ! span.strict && (masterFx.getWetPeak() > silenceThreshold
+                                                  || std::max (span.peakLeft, span.peakRight) > silenceThreshold);
+        quietSeconds = audible ? 0.0 : quietSeconds + (span.end - span.start) / sampleRate;
 
-        if (strict || quietSeconds > masterFx.getDelaySeconds() + 0.15)
+        if (span.strict || quietSeconds > masterFx.getDelaySeconds() + 0.15)
         {
             masterFx.reset();
             outputActive = false;
         }
     }
 
-    publishStatus (timing, active, peakLeft, peakRight);
+    publishStatus (timing, active, std::max (span.earlierPeakLeft, span.peakLeft), std::max (span.earlierPeakRight, span.peakRight));
 }
 
 void FxEngine::writeOutput (juce::AudioBuffer<float>& buffer, int start, int numSamples, const float* left, const float* right) noexcept

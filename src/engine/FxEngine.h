@@ -120,7 +120,10 @@ public:
         A block longer than prepare() was told to expect is rendered in pieces
         through the same working memory, so no memory is ever allocated here.
         MIDI positions, the musical timeline and the end of the body are those
-        of the whole block. */
+        of the whole block.
+
+        An All Sound Off silences voices and tails at its own sample: what
+        sounds before it is heard, and notes after it play. */
     void process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const TransportState& transport);
 
     /** Audio thread, before process(): the sound just set was restored as a
@@ -151,8 +154,22 @@ public:
 private:
     static constexpr int anyNote = -1, notHeld = -1;
 
-    /** heldNote: the key that ends this voice when it is released, or notHeld. */
-    void noteOn (int sampleOffset, float velocity, const BlockTiming& timing, int heldNote = notHeld) noexcept;
+    /** What process() makes in one go: the block, or the part of it up to or
+        after an All Sound Off. Samples are counted from the start of the block. */
+    struct Span
+    {
+        int start = 0, end = 0;                                 // the newest span; end is also where the next begins
+        float peakLeft = 0.0f, peakRight = 0.0f;                // of the newest span
+        float earlierPeakLeft = 0.0f, earlierPeakRight = 0.0f;  // of the ones before it
+        bool strict = false;                                    // nothing may ring on after the bodies
+    };
+
+    /** Makes the audio from the end of the last span up to `end`. */
+    void renderSpan (juce::AudioBuffer<float>& buffer, Span& span, int end, const BlockTiming& timing) noexcept;
+
+    /** blockOffset: the Note On's sample in the block; spanStart: where the audio made next begins.
+        heldNote: the key that ends this voice when it is released, or notHeld. */
+    void noteOn (int blockOffset, int spanStart, float velocity, const BlockTiming& timing, int heldNote = notHeld) noexcept;
     void releaseHeldNotes (int noteKey, int sampleOffset) noexcept;
     void killAllVoices() noexcept;
     void silenceNow() noexcept;
