@@ -253,6 +253,7 @@ if(FXTEND_BUILD_TESTS)
         tests/BlockSizeTests.cpp
         tests/SoundOffTests.cpp
         tests/EmptyBlockTests.cpp
+        tests/SampleHandoffTests.cpp
         tests/NumberInputTests.cpp
         tests/UiKitTests.cpp
         tests/AboutTests.cpp

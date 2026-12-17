@@ -4,6 +4,7 @@
 #include "dsp/TimeStretchProcessor.h"
 #include "engine/FxEngine.h"
 #include "engine/OfflineRenderer.h"
+#include "engine/SampleHandoff.h"
 #include "engine/WavExport.h"
 #include "preset/PresetManager.h"
 #include "sample/SampleManager.h"
@@ -259,14 +260,14 @@ private:
     std::atomic<bool> curvesChanged { true };
 
     // Sample slots, shared between the message thread and the stretch worker
-    // under slotMutex. The audio thread never touches them: it reads
-    // liveSources, and only if it can get sampleLock without waiting (it plays
-    // the block without samples otherwise). Whoever replaces audio keeps the
-    // old buffer alive until liveSources no longer points at it.
+    // under slotMutex. The audio thread never touches them: every change
+    // publishes a whole new set of sources through sampleHandoff, which the
+    // audio thread takes up at its next block without waiting. The handoff
+    // keeps the audio of the sets it replaced until the audio thread has moved
+    // on, and frees it on the thread that collects.
     std::array<SampleSlot, fxtend::numSampleLayers> slots;
     mutable juce::CriticalSection slotMutex;
-    fxtend::SampleSources liveSources;
-    juce::SpinLock sampleLock;
+    fxtend::SampleHandoff sampleHandoff;
     std::unique_ptr<StretchWorker> stretchWorker;
     std::unique_ptr<ExportWorker> exportWorker;
     std::atomic<int> sampleRevision { 0 };

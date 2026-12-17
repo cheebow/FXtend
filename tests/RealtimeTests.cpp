@@ -699,3 +699,57 @@ TEST_CASE ("MIDI kept from empty blocks costs the audio thread no memory, also w
 
     REQUIRE (allocations == 0);
 }
+
+TEST_CASE ("Samples swapped on other threads cost the audio thread no memory: nothing is freed there", "[realtime][sample-handoff][plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempStorage storage;
+    FXtendAudioProcessor processor (storage.root);
+    FakePlayHead playHead;
+
+    const auto file = storage.root.getChildFile ("layer.wav");
+    writeSineFile (file, 0.5, 220.0);
+    REQUIRE (processor.loadPreset (processor.getPresetManager().indexOf ("Impact 09 Cinematic")).wasOk());
+    REQUIRE (processor.loadSample (0, file).wasOk());
+
+    processor.setPlayHead (&playHead);
+    processor.setPlayConfigDetails (0, 2, 48000.0, 256);
+    processor.prepareToPlay (48000.0, 256);
+
+    // Loads and clears, and collects what the audio thread let go, on other threads.
+    std::atomic<bool> stop { false };
+    std::thread loader ([&]
+    {
+        for (int n = 0; ! stop.load(); ++n)
+        {
+            if (n % 2 == 0)
+                (void) processor.loadSample (1, file);
+            else
+                processor.clearSample (1);
+        }
+    });
+
+    juce::AudioBuffer<float> buffer (2, 256);
+    int allocations = 0;
+
+    for (int block = 0; block < 3000; ++block)
+    {
+        juce::MidiBuffer midi;
+
+        if (block % 200 == 0)
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+
+        {
+            const AllocationWatch watch;
+            processor.processBlock (buffer, midi);
+            allocations += AllocationWatch::count();
+        }
+
+        playHead.ppq += 256 * playHead.bpm / (60.0 * 48000.0);
+    }
+
+    stop = true;
+    loader.join();
+    processor.setPlayHead (nullptr);
+    REQUIRE (allocations == 0);
+}

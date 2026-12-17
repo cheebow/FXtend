@@ -535,21 +535,10 @@ void FXtendAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     if (primeMaster && ! auditionActive)
         engine.primeMasterIfIdle();
 
-    {
-        // Held for the whole block so the sample audio cannot be released
-        // underneath the engine. If a sample is being swapped right now, this
-        // one block plays without the sample layers instead of waiting -
-        // except offline, where waiting is the right thing to do.
-        const bool haveSamples = offline ? (sampleLock.enter(), true) : sampleLock.tryEnter();
-
-        if (haveSamples)
-            engine.setSampleSources (liveSources);
-
-        engine.process (buffer, midi, transport);
-
-        if (haveSamples)
-            sampleLock.exit();
-    }
+    // The newest sample audio, without waiting: it stays alive until the
+    // audio thread has taken up a newer set (SampleHandoff).
+    engine.setSampleSources (sampleHandoff.acquire());
+    engine.process (buffer, midi, transport);
 
     if (auditionActive && ! auditionStartsNow && engine.isSilent())
         auditionActive = false;             // it has rung out
@@ -1018,20 +1007,24 @@ void FXtendAudioProcessor::undoRandomise()
 
 void FXtendAudioProcessor::publishSources()
 {
-    // Call with slotMutex held.
-    SampleSources sources;
+    // Call with slotMutex held, so that sets are published in the order the
+    // slots changed. The sets it replaces are freed by collectSources().
+    auto set = std::make_unique<SampleHandoff::Set>();
 
     for (size_t i = 0; i < slots.size(); ++i)
-        sources[i] = { slots[i].data.get(), slots[i].stretched.get() };
+    {
+        set->sources[i] = { slots[i].data.get(), slots[i].stretched.get() };
+        set->keep[2 * i] = slots[i].data;
+        set->keep[2 * i + 1] = slots[i].stretched;
+    }
 
-    const juce::SpinLock::ScopedLockType lock (sampleLock);     // waits at most one audio block
-    liveSources = sources;
+    sampleHandoff.publish (std::move (set));
 }
 
 void FXtendAudioProcessor::installSample (int slot, const SampleRef& ref, SampleData::Ptr data, bool missing)
 {
-    // Old buffers are released at the end of this function, after the audio
-    // thread can no longer be reading them.
+    // The old audio stays alive in the set the audio thread may still be
+    // using; collect() frees it after that (here, or at the timer).
     SampleData::Ptr oldData, oldStretched;
 
     {
@@ -1057,6 +1050,7 @@ void FXtendAudioProcessor::installSample (int slot, const SampleRef& ref, Sample
         stretchWorker->cancel (slot);
     }
 
+    sampleHandoff.collect();
     ++sampleRevision;
     updateStretchRequests();
 }
@@ -1260,6 +1254,8 @@ void FXtendAudioProcessor::updateStretchRequests()
             ++sampleRevision;
     }
 
+    sampleHandoff.collect();
+
 }
 
 void FXtendAudioProcessor::stretchFinished (int slot, const StretchJob& job, SampleData::Ptr result)
@@ -1280,6 +1276,7 @@ void FXtendAudioProcessor::stretchFinished (int slot, const StretchJob& job, Sam
         publishSources();
     }
 
+    sampleHandoff.collect();
     ++sampleRevision;
 }
 
@@ -1301,6 +1298,7 @@ bool FXtendAudioProcessor::waitForStretches (int timeoutMilliseconds)
 void FXtendAudioProcessor::timerCallback()
 {
     updateStretchRequests();
+    sampleHandoff.collect();        // what the audio thread was still using at the last change
 }
 
 //==============================================================================

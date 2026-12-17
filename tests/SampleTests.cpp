@@ -610,8 +610,9 @@ TEST_CASE ("Replacing or removing a sample while it plays is safe", "[sample]")
 
 TEST_CASE ("A block without access to the sample audio is a gap, not the end of the layer", "[sample]")
 {
-    // The plugin hands the engine no sample audio for a block when a sample
-    // is being swapped at that very moment. The layer must carry on afterwards.
+    // A block may come without the sample audio (the engine's contract allows
+    // it; the plugin itself always hands over the newest audio since
+    // SampleHandoff). The layer must carry on afterwards.
     const auto sample = fxtest::makeSineSample (3.0, 440.0);
     const auto* audio = sample.get();
 
