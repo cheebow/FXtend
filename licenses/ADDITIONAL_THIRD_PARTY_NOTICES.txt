@@ -1,5 +1,5 @@
 ==========================================================================
-Additional third-party notices and licence texts for FXtend 0.1.6
+Additional third-party notices and licence texts for FXtend 0.1.7
 ==========================================================================
 
 This part completes the list above. FXtend is built with JUCE 9.0.6
@@ -36,7 +36,7 @@ build with its own resampler and Apple's vDSP is used: the optional third-party 
 its source tree (KissFFT, Speex, and others) is not part of FXtend.
 
 The complete corresponding source code of this version of FXtend is at
-https://github.com/cheebow/FXtend (the commit of the tag v0.1.6); the build fetches JUCE and the
+https://github.com/cheebow/FXtend (the commit of the tag v0.1.7); the build fetches JUCE and the
 other software at the exact commits pinned in CMakeLists.txt. The release page also carries
 an archive with the source of FXtend and of the software it is built with.
 

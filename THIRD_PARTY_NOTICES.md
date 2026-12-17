@@ -51,8 +51,8 @@ its source tree (KissFFT, Speex, and others) is not part of FXtend.
 
 The full licence texts of the software listed above are in
 `licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt`. That file is, without any change,
-the part that the installer of FXtend 0.1.6 shows after the licence of FXtend and
-its third-party notices, and that ends the file `FXtend-0.1.6-LICENSES.txt` on the
+the part that the installer of FXtend 0.1.7 shows after the licence of FXtend and
+its third-party notices, and that ends the file `FXtend-0.1.7-LICENSES.txt` on the
 release page. Where it says "the list above", it means the table at the top of this
 document.
 Where the paragraph on Rubber Band above says "below", it means that file.
