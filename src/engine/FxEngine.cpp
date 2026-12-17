@@ -12,6 +12,11 @@ namespace
     constexpr double minLengthQn = 0.25;
     constexpr double maxLengthBars = 32.0;
     constexpr float silenceThreshold = 1.0e-4f;
+
+    constexpr juce::uint8 allNotesOffBytes[] { 0xb0, 123, 0 };
+    constexpr juce::uint8 allSoundOffBytes[] { 0xb0, 120, 0 };
+
+    juce::MidiMessageMetadata heldEvent (const juce::uint8* bytes) noexcept { return { bytes, 3, 0 }; }
 }
 
 FxEngine::FxEngine()
@@ -29,6 +34,7 @@ void FxEngine::prepare (double newSampleRate, int maxBlockSize)
     masterFx.prepare (sampleRate, maxBlockSize, applyMacros (patch).master);
     outputActive = false;
     quietSeconds = 0.0;
+    heldMidi.clear();
 
     for (auto& voice : voices)
         voice.prepare (sampleRate);
@@ -39,6 +45,7 @@ void FxEngine::prepare (double newSampleRate, int maxBlockSize)
 void FxEngine::reset() noexcept
 {
     silenceNow();
+    heldMidi.clear();
     clock.reset();
 }
 
@@ -58,6 +65,32 @@ double FxEngine::lengthInQuarterNotes (LengthUnit unit, double value, TimeSignat
         qn = value * qnPerBeat;
 
     return std::clamp (qn, minLengthQn, maxLengthBars * qnPerBar);
+}
+
+void FxEngine::HeldMidi::add (const juce::MidiMessageMetadata& event) noexcept
+{
+    if (! (isNoteOn (event) || isNoteOff (event) || isAllNotesOff (event) || isAllSoundOff (event)))
+        return;
+
+    if (count == capacity)
+    {
+        for (int i = 0; i < count; ++i)
+            soundOff = soundOff || isAllSoundOff (heldEvent (events[(size_t) i].data()));
+
+        releaseAll = true;
+        count = 0;
+    }
+
+    std::copy (event.data, event.data + 3, events[(size_t) count++].begin());
+}
+
+bool FxEngine::hasHeldNoteOn() const noexcept
+{
+    for (int i = 0; i < heldMidi.count; ++i)
+        if (isNoteOn (heldEvent (heldMidi.events[(size_t) i].data())))
+            return true;
+
+    return false;
 }
 
 void FxEngine::triggerPreview (float velocity) noexcept
@@ -253,12 +286,39 @@ void FxEngine::renderSpan (juce::AudioBuffer<float>& buffer, Span& span, int end
     }
 }
 
+void FxEngine::handleEvent (const juce::MidiMessageMetadata& event, int offset, Span& span, StoppedNotes whenStopped,
+                            const BlockTiming& timing, juce::AudioBuffer<float>& buffer) noexcept
+{
+    if (isNoteOn (event))
+    {
+        if (whenStopped != StoppedNotes::off)
+            noteOn (offset, span.end, getNoteVelocity (event), timing,
+                    whenStopped == StoppedNotes::gate ? getNoteKey (event) : notHeld);
+    }
+    else if (isNoteOff (event))
+    {
+        releaseHeldNotes (getNoteKey (event), offset - span.end);
+    }
+    else if (isAllNotesOff (event))
+    {
+        releaseHeldNotes (anyNote, offset - span.end);
+    }
+    else if (isAllSoundOff (event))     // a host's "panic"
+    {
+        renderSpan (buffer, span, offset, timing);
+        silenceNow();
+    }
+}
+
 void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const TransportState& transport)
 {
     const int numSamples = buffer.getNumSamples();
 
     if (numSamples <= 0)
     {
+        for (const auto event : midi)
+            heldMidi.add (event);
+
         sampleSources = {};     // the promise below holds for an empty block too
         return;
     }
@@ -315,30 +375,17 @@ void FxEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
     // Every other event is placed on the whole block's timeline here, before
     // the audio around it is made: a voice remembers the sample it starts or is
     // released at and counts down to it, from the start of the span.
-    for (const auto event : midi)
-    {
-        const int offset = std::clamp (event.samplePosition, 0, numSamples - 1);
+    // First what came in empty blocks since the last block, at its start.
+    if (heldMidi.releaseAll)
+        handleEvent (heldEvent (heldMidi.soundOff ? allSoundOffBytes : allNotesOffBytes), 0, span, whenStopped, timing, buffer);
 
-        if (isNoteOn (event))
-        {
-            if (whenStopped != StoppedNotes::off)
-                noteOn (offset, span.end, getNoteVelocity (event), timing,
-                        whenStopped == StoppedNotes::gate ? getNoteKey (event) : notHeld);
-        }
-        else if (isNoteOff (event))
-        {
-            releaseHeldNotes (getNoteKey (event), offset - span.end);
-        }
-        else if (isAllNotesOff (event))
-        {
-            releaseHeldNotes (anyNote, offset - span.end);
-        }
-        else if (isAllSoundOff (event))     // a host's "panic"
-        {
-            renderSpan (buffer, span, offset, timing);
-            silenceNow();
-        }
-    }
+    for (int i = 0; i < heldMidi.count; ++i)
+        handleEvent (heldEvent (heldMidi.events[(size_t) i].data()), 0, span, whenStopped, timing, buffer);
+
+    heldMidi.clear();
+
+    for (const auto event : midi)
+        handleEvent (event, std::clamp (event.samplePosition, 0, numSamples - 1), span, whenStopped, timing, buffer);
 
     renderSpan (buffer, span, numSamples, timing);
 

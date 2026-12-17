@@ -252,6 +252,7 @@ if(FXTEND_BUILD_TESTS)
         tests/StateSafetyTests.cpp
         tests/BlockSizeTests.cpp
         tests/SoundOffTests.cpp
+        tests/EmptyBlockTests.cpp
         tests/NumberInputTests.cpp
         tests/UiKitTests.cpp
         tests/AboutTests.cpp

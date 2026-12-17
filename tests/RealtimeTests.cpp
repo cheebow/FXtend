@@ -668,3 +668,34 @@ TEST_CASE ("Eight overlapping voices of a heavy patch leave plenty of CPU headro
     REQUIRE (timesRealTime > 4.0);
    #endif
 }
+
+TEST_CASE ("MIDI kept from empty blocks costs the audio thread no memory, also when there is too much of it", "[realtime][empty-block]")
+{
+    FxEngine engine;
+    engine.setPatch (steadyNoisePatch());
+    engine.prepare (48000.0, 512);
+
+    juce::AudioBuffer<float> audio (2, 512), none (2, 0);
+    juce::MidiBuffer midi;
+    midi.ensureSize (65536);
+
+    for (int i = 0; i < 3000; ++i)
+        midi.addEvent (juce::MidiMessage::noteOn (1, i % 128, (juce::uint8) (i % 2 == 0 ? 100 : 0)), i % 512);
+
+    midi.addEvent (juce::MidiMessage::allSoundOff (1), 300);
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 400);
+
+    const TransportState stopped;
+    int allocations = 0;
+
+    for (int block = 0; block < 8; ++block)
+    {
+        const AllocationWatch watch;
+        engine.process (none, midi, stopped);
+        engine.process (none, midi, stopped);
+        engine.process (audio, midi, stopped);
+        allocations += AllocationWatch::count();
+    }
+
+    REQUIRE (allocations == 0);
+}

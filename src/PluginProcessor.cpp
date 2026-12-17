@@ -450,11 +450,13 @@ void FXtendAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 {
     juce::ScopedNoDenormals noDenormals;
 
-    // Some hosts send empty blocks (to flush parameter changes). There is
-    // nothing to render, and nothing else here may act on one: an audition
-    // would be taken for finished before it had played a sample.
+    // Some hosts send empty blocks (to flush parameter changes, or the MIDI of
+    // a transport change). There is nothing to render: the engine keeps the
+    // MIDI for the next block, and nothing else here may act on one - an
+    // audition would be taken for finished before it had played a sample.
     if (buffer.getNumSamples() == 0)
     {
+        engine.process (buffer, midi, {});
         midi.clear();
         return;
     }
@@ -496,7 +498,8 @@ void FXtendAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
 
     // ---- Audition: a preset heard without being loaded ---------------------
-    bool endAuditionNow = auditionCancelled.exchange (false, std::memory_order_acquire);
+    bool endAuditionNow = auditionCancelled.exchange (false, std::memory_order_acquire)
+                          || (auditionActive && engine.hasHeldNoteOn());
 
     if (auditionActive && ! endAuditionNow)
         for (const auto event : midi)
@@ -576,6 +579,7 @@ void FXtendAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffe
     // when the bypass is lifted.
     endAudition();
     engine.stopAll();
+    engine.dropHeldMidi();
     buffer.clear();
     midi.clear();
 }

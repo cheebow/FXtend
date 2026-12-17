@@ -123,7 +123,10 @@ public:
         of the whole block.
 
         An All Sound Off silences voices and tails at its own sample: what
-        sounds before it is heard, and notes after it play. */
+        sounds before it is heard, and notes after it play.
+
+        The MIDI of an empty block is kept and played at the start of the next
+        block with samples in it, in the order it came, before that block's own. */
     void process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const TransportState& transport);
 
     /** Audio thread, before process(): the sound just set was restored as a
@@ -144,6 +147,12 @@ public:
     void stopAll() noexcept                 { pendingStop.store (true, std::memory_order_release); }
 
     const EngineStatus& getStatus() const noexcept { return status; }
+
+    /** Audio thread: whether a Note On that came in an empty block waits for the next block. */
+    bool hasHeldNoteOn() const noexcept;
+
+    /** Audio thread: forgets the MIDI of empty blocks (bypass). */
+    void dropHeldMidi() noexcept { heldMidi.clear(); }
 
     /** True when no body is sounding and no tail is ringing (audio thread / offline use). */
     bool isSilent() const noexcept { return ! outputActive; }
@@ -171,6 +180,26 @@ private:
         heldNote: the key that ends this voice when it is released, or notHeld. */
     void noteOn (int blockOffset, int spanStart, float velocity, const BlockTiming& timing, int heldNote = notHeld) noexcept;
     void releaseHeldNotes (int noteKey, int sampleOffset) noexcept;
+    void handleEvent (const juce::MidiMessageMetadata& event, int offset, Span& span, StoppedNotes whenStopped,
+                      const BlockTiming& timing, juce::AudioBuffer<float>& buffer) noexcept;
+
+    /** The MIDI of empty blocks, for the next block with samples (audio thread).
+        Only what the engine acts on is kept: Note On, Note Off, All Notes Off,
+        All Sound Off. When more come than fit, the events kept so far are
+        replaced by what they come to at most - every note let go, or silence
+        if an All Sound Off was among them - and the newer ones are kept. */
+    struct HeldMidi
+    {
+        static constexpr int capacity = 256;
+        std::array<std::array<juce::uint8, 3>, capacity> events {};
+        int count = 0;
+        bool releaseAll = false, soundOff = false;      // before the events kept
+
+        void add (const juce::MidiMessageMetadata& event) noexcept;
+        void clear() noexcept { count = 0; releaseAll = soundOff = false; }
+    };
+
+    HeldMidi heldMidi;
     void killAllVoices() noexcept;
     void silenceNow() noexcept;
     void publishStatus (const BlockTiming& timing, int activeVoices, float peakLeft, float peakRight) noexcept;
