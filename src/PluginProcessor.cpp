@@ -450,6 +450,10 @@ void FXtendAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 {
     juce::ScopedNoDenormals noDenormals;
 
+    // A host reset is done before anything of this block, its MIDI included:
+    // what came before the reset is not played, what comes with this block is.
+    takeHostReset();
+
     // Some hosts send empty blocks (to flush parameter changes, or the MIDI of
     // a transport change). There is nothing to render: the engine keeps the
     // MIDI for the next block, and nothing else here may act on one - an
@@ -562,8 +566,23 @@ void FXtendAudioProcessor::noteTempo (const TransportState& transport, const Eng
     stretchTimeSigDenominator.store (signature.denominator, std::memory_order_relaxed);
 }
 
+void FXtendAudioProcessor::takeHostReset() noexcept
+{
+    if (! hostResetRequested.exchange (false, std::memory_order_acquire))
+        return;
+
+    // Voices, reverb and delay tails, the musical clock and the MIDI kept from
+    // empty blocks (FxEngine::reset: no allocation, no lock). An audition ends
+    // with them. A Stop, a preview or an audition asked for after the reset
+    // are separate requests and are still done.
+    engine.reset();
+    auditionActive = false;
+}
+
 void FXtendAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    takeHostReset();
+
     // Whatever was playing ends here, rather than carrying on from the middle
     // when the bypass is lifted.
     endAudition();

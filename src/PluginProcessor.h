@@ -45,6 +45,11 @@ public:
     using juce::AudioProcessor::processBlock;
     void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using juce::AudioProcessor::processBlockBypassed;
+    /** The host's reset (any thread; an AU host that has already prepared the
+        plugin calls this instead of prepareToPlay). Done by the audio thread at
+        the start of the next block, empty or not, before that block's MIDI:
+        voices, tails, the MIDI kept from empty blocks, an audition. */
+    void reset() override                                   { hostResetRequested.store (true, std::memory_order_release); }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override                         { return true; }
@@ -292,6 +297,8 @@ private:
     juce::String auditionName;              // message thread
     fxtend::Patch auditionPatch;           // audio thread
     bool auditionActive = false;            // audio thread
+    std::atomic<bool> hostResetRequested { false };     // reset() -> audio thread (takeHostReset)
+    void takeHostReset() noexcept;          // audio thread
     fxtend::EngineSettings audioSettings;
 
     // Hosts may save and restore state from a thread of their own while the
