@@ -16,7 +16,7 @@
 
 [最新のリリース](https://github.com/cheebow/FXtend/releases/latest) からインストーラ（`.pkg`）をダウンロードして開き、画面の案内に沿って進めてください。VST3、Audio Unit、スタンドアロンアプリの中から、入れたいものを選べます。
 
-最新版は 0.1.6（2026-12-15。About の画面と、ボタンを押したときだけ動くアップデートの確認）です。変更点と確認した範囲は [リリースノート](https://github.com/cheebow/FXtend/releases/tag/v0.1.6) にあります。前の版の上からそのままインストールできます。0.1.5 までに保存したプロジェクトとプリセットは、そのまま開けます（音・パラメーター・Factory プリセット・保存形式は 0.1.5 と同じです）。
+最新版は 0.1.7（2026-12-17。再生中のサンプルの差し替え、All Sound Off のタイミング、音声のない処理で届いた MIDI の扱いを直した、不具合の修正）です。変更点と確認した範囲は [リリースノート](https://github.com/cheebow/FXtend/releases/tag/v0.1.7) にあります。前の版の上からそのままインストールできます。0.1.6 から保存の形式とパラメーターの仕様は変わっていないので、0.1.6 までに保存したプロジェクトとプリセットは、そのまま開けます。
 
 - macOS 12 以降
 - Apple Silicon。Intel Mac でも動くように作っています（Apple Silicon の Rosetta 2 で自動テストしています）が、実機ではまだ試せていません。
@@ -26,15 +26,15 @@
 
 | ファイル | 内容 |
 |---|---|
-| `FXtend-0.1.6-macOS.pkg` | インストーラー（Developer ID で署名し、Apple の公証を受けています） |
-| `FXtend-0.1.6-source-with-dependencies.tar.gz` | 依存するソフトウェアを含むソース一式 |
-| `FXtend-0.1.6-LICENSES.txt` | ライセンスと、第三者のソフトウェアの表記とライセンスの全文（インストーラーに表示されるものと同じ） |
-| `FXtend-0.1.6-SHA256SUMS.txt` | 上の 3 つのファイルの SHA-256 |
+| `FXtend-0.1.7-macOS.pkg` | インストーラー（Developer ID で署名し、Apple の公証を受けています） |
+| `FXtend-0.1.7-source-with-dependencies.tar.gz` | 依存するソフトウェアを含むソース一式 |
+| `FXtend-0.1.7-LICENSES.txt` | ライセンスと、第三者のソフトウェアの表記とライセンスの全文（インストーラーに表示されるものと同じ） |
+| `FXtend-0.1.7-SHA256SUMS.txt` | 上の 3 つのファイルの SHA-256 |
 
-ダウンロードしたファイルが元のままであることは、`FXtend-0.1.6-SHA256SUMS.txt` を同じフォルダーに置いて、ターミナルで確かめられます（ダウンロードしていないファイルは飛ばします）。
+ダウンロードしたファイルが元のままであることは、`FXtend-0.1.7-SHA256SUMS.txt` を同じフォルダーに置いて、ターミナルで確かめられます（ダウンロードしていないファイルは飛ばします）。
 
 ```sh
-shasum -a 256 --ignore-missing -c FXtend-0.1.6-SHA256SUMS.txt
+shasum -a 256 --ignore-missing -c FXtend-0.1.7-SHA256SUMS.txt
 ```
 
 ### アンインストール
@@ -87,7 +87,7 @@ DAW を止めたままピアノロールでノートを動かすと、そのた�
 
 ## まだできないこと・知っておいてほしいこと
 
-- **確認した範囲**: 0.1.6 は、自動検証（製品のテスト、pluginval の strictness 10、PluginLab、auval。製品のテストと pluginval は、Apple Silicon と、Rosetta 2 で動かした Intel 向けのコードの両方）と、署名・公証したインストーラーをインストールした後の確認（インストールされたファイルの照合、Audio Unit の auval と pluginval の strictness 10）で確かめました。DAW では、Cubase で動作を確認しました。Logic Pro と Intel Mac の実機では、まだ試せていません。前の版では、0.1.3 までを Logic Pro と Fender Studio でも確認しています（0.1.6 では試していません）。
+- **確認した範囲**: 0.1.7 は、自動検証（製品のテスト、pluginval の strictness 10、PluginLab での 0.1.6 との比較、auval。製品のテストと pluginval は、Apple Silicon と、Rosetta 2 で動かした Intel 向けのコードの両方）と、署名・公証したインストーラーをインストールした後の確認（インストールされたファイルの照合、Audio Unit の auval と pluginval の strictness 10）で確かめました。DAW では、Cubase（VST3）で、0.1.6 で保存したプロジェクトが同じ音で開けることを確認しました。再生中のサンプルの差し替えや、停止・Panic の動作は、自動テストで確かめています。Logic Pro などの Audio Unit のホストと Intel Mac の実機では、まだ試せていません。前の版では、0.1.3 までを Logic Pro と Fender Studio でも確認しています（0.1.7 では試していません）。
 - **Windows** にはまだ対応していません。作れる見込みはあり、足りないものは下の「[Windows 版について](#windows-版について)」にまとめています。
 - **ノートの高さ**で音程やプリセットを変えることはできません。
 - **DAW へ WAV を直接ドラッグ**することはできません。`Export WAV` でファイルに書き出してください。
@@ -222,6 +222,6 @@ FXtend は、GNU Affero General Public License v3.0（[`LICENSE`](LICENSE)）で
 
 どれもビルドのときにダウンロードされるもので、このリポジトリには入っていません。インストーラに入れている表記は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) にあります。
 
-0.1.6 のインストーラーに対応するソースコードは、このリポジトリーのタグ `v0.1.6` のコミットです。0.1.6 のリリースのページには、依存するソフトウェアを含むソース一式（`FXtend-0.1.6-source-with-dependencies.tar.gz`）と、ライセンスと第三者のソフトウェアの表記・ライセンスの全文（`FXtend-0.1.6-LICENSES.txt`。インストーラーに表示されるものと同じ）も置いています。JUCE に含まれる第三者のソフトウェアの一覧と、Rubber Band Library の使い方の説明は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)、そのライセンスの全文は [`licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt`](licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt) にあります。
+0.1.7 のインストーラーに対応するソースコードは、このリポジトリーのタグ `v0.1.7` のコミットです。0.1.7 のリリースのページには、依存するソフトウェアを含むソース一式（`FXtend-0.1.7-source-with-dependencies.tar.gz`）と、ライセンスと第三者のソフトウェアの表記・ライセンスの全文（`FXtend-0.1.7-LICENSES.txt`。インストーラーに表示されるものと同じ）も置いています。JUCE に含まれる第三者のソフトウェアの一覧と、Rubber Band Library の使い方の説明は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)、そのライセンスの全文は [`licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt`](licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt) にあります。
 
 「FXtend」という名前について、正式な商標調査はしていません。ウェブ検索で、同じ名前の音楽ソフトが見つからないことを確かめただけです。
