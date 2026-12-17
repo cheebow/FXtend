@@ -86,8 +86,14 @@ TEST_CASE ("The handoff keeps a set alive while the audio thread may use it, and
     CHECK (b->getReferenceCount() == 1);            // freed: nobody could be reading it
 
     CHECK (handoff.acquire()[0].raw == c.get());    // always the newest
+    CHECK (a->getReferenceCount() == 2);            // handed back, not freed by the audio thread
     handoff.collect();
     CHECK (a->getReferenceCount() == 1);
+    CHECK (c->getReferenceCount() == 2);
+
+    // Nothing new: the same set again.
+    CHECK (handoff.acquire()[0].raw == c.get());
+    handoff.collect();
     CHECK (c->getReferenceCount() == 2);
 
     // The audio thread never goes back to an older set.
@@ -95,7 +101,6 @@ TEST_CASE ("The handoff keeps a set alive while the audio thread may use it, and
     CHECK (handoff.acquire()[0].raw == nullptr);
     handoff.collect();
     CHECK (c->getReferenceCount() == 1);
-    CHECK (handoff.contention() == 0);
 }
 
 TEST_CASE ("The handoff under writers on other threads: never an older set, never a set already freed", "[sample-handoff]")

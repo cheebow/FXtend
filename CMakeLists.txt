@@ -254,6 +254,7 @@ if(FXTEND_BUILD_TESTS)
         tests/SoundOffTests.cpp
         tests/EmptyBlockTests.cpp
         tests/SampleHandoffTests.cpp
+        tests/SampleHandoffScenarioTests.cpp
         tests/NumberInputTests.cpp
         tests/UiKitTests.cpp
         tests/AboutTests.cpp
